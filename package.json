@@ -1,0 +1,14 @@
+{
+  "name": "the-last-house",
+  "version": "0.1.0",
+  "description": "A browser-based reality show in a 3D villa",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node test.mjs && node test-rooms.mjs"
+  }
+}

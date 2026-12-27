@@ -1,2 +1,70 @@
-# the-last-house
-An original 3D social survival game by Prince Singh. Win challenges, make a promise and face the jury. Solo, online and private rooms.
+# The Last House
+
+Developer Prince Singh
+
+[Instagram @priince_singh](https://www.instagram.com/priince_singh/) · [YouTube @TechKaPech](https://www.youtube.com/@TechKaPech) · [GitHub @priince02x](https://github.com/priince02x) · [LinkedIn @priince02x](https://www.linkedin.com/in/priince02x/) · [X @priince02x](https://x.com/priince02x)
+
+[Play The Last House in your browser](https://the-last-house.magiclamb8192.chatgpt.site/)
+
+**Jise ghar se nikala, ab usi se jeet ka vote maango.**
+
+Win challenges and make risky deals inside a 3D villa. The housemates you vote out get to pick the winner.
+
+## Play
+
+Open the link on a desktop browser. No account, download or purchase is required. Choose **Play solo** for a tutorial and a four-minute episode against three bots. Hindi, Hinglish and English are available for the host, featured lines and subtitles. Menus are in English.
+
+| Cast | Maximum match time | Format |
+| --- | --- | --- |
+| 4 | 4 min | 2 rounds and a 60-second finale |
+| 6 | 17 min | 4 rounds and a 3-minute finale |
+| 8 | 19 min | 6 rounds and a 3-minute finale |
+
+Choose **Play with friends** to start a room or enter a code. Share the invite before starting. Unfilled seats become bots. **Play online** looks for an open room in the selected language and size, then starts after 25 seconds or when full. Refresh the same tab and use Resume to return to an active room.
+
+## How to win
+
+1. Place in the top three to earn 3, 2 or 1 strength points. Challenges include Memory Lights, Spotlight and Find the Crown.
+2. You have one **Pakka?** offer per match. Promise to save another contestant. If they accept and you break your word, only they get proof. They can broadcast it now or hold it for the jury. The screen reveals the broken promise, keeping messages and the actual save choice private.
+3. Each secret save vote adds one point. The lowest total leaves. Higher task rank breaks ties. Evicted contestants form the jury. Starting a fight disqualifies the aggressor and costs their jury vote.
+4. Each juror casts one vote. Winning the last challenge adds one vote and breaks ties. Select Play again for a fresh episode.
+
+## Controls
+
+| Action | Controls |
+| --- | --- |
+| Move and look | WASD, mouse drag or touch stick and swipe |
+| Run, jump | Shift, Space |
+| Switch camera | V |
+| Talk | Click a contestant or name, E, or the housemate list |
+| Chat | Private message for a selected player, T for group chat |
+| Voice | Mic icon or M in an online room |
+| Menu | Esc. Only solo play pauses. |
+
+## Local development
+
+Node.js 22.13 or later is required. All runtime assets are included. Run from the repository root.
+
+```sh
+npm test
+npm start
+```
+
+Open [localhost](http://127.0.0.1:8080/). No dependency installation or service account is needed. For multiplayer testing, open two separate tabs and create a private room. The local server binds to loopback and uses in-memory SQLite. Stopping it clears the rooms.
+
+- **public/** contains the client, villa, animation, renderer, audio, fonts and game assets. The renderer selects WebGL2 or a CPU triangle rasterizer. Lower the graphics quality for slower hardware.
+- **lib/house.mjs** contains the shared rules. Keep **public/house.mjs** in sync. The tests check the two files match.
+- **app/** and **db/** contain the hosted page, worker endpoint and room schema. **drizzle/** contains the SQLite migration. The standalone **rooms.mjs** is the JavaScript equivalent of the hosted handler with the database passed in. **server.mjs** provides the local HTTP and SQLite adapters.
+- **test.mjs** covers 1,050 match simulations, scoring, jury, proof, chat filtering and clip presence. **test-rooms.mjs** exercises the HTTP server with independent seats and verifies host permissions, direct messages, signal delivery and language matching.
+
+## Privacy and limits
+
+Use fictional cast names. Never share personal details in chat. The room service stores the most recent 72 message entries, including direct messages. A direct message is filtered to its two participants and is readable by the server. Rooms expire after two hours without updates. New room creation clears expired rows. Room credentials stay in tab session storage. Browser preferences are saved locally.
+
+Microphone access is optional and off by default. Both players must opt in. Direct WebRTC audio uses a public STUN service and can expose connection details to peers. The game does not record audio. There is no TURN relay. Some networks block direct calls. Use text when needed.
+
+This is a playable prototype for casual sessions. Challenge scores come from the client. It has no competitive anti-cheat or professional moderation system. The 3D cast uses animated meshes with portrait textures. Four synthetic cast voices are shared across eight fictional characters, plus a separate host voice.
+
+## Credits
+
+Developer Prince Singh. Built with ChatGPT using original character art, synthetic dialogue, and original music created with Sound. Three.js r180 is distributed under MIT. Local font licenses and library notices are included in [public/lib](public/lib/). This project is an independent fictional game.

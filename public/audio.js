@@ -1,0 +1,236 @@
+import { lines } from './cues.js';
+export function soundtrack(opts, caption) {
+  const bg = new Audio('/voice/theme.mp3');
+  bg.loop = true;
+  bg.preload = 'none';
+  let ac,
+    playing,
+    who = -1,
+    handle;
+  function sync() {
+    bg.volume = opts.mute ? 0 : opts.music * (playing ? 0.12 : 0.29);
+    if (playing) playing.volume = opts.mute ? 0 : 0.95;
+  }
+  function start() {
+    if (!opts.mute) {
+      try {
+        ac ??= new AudioContext();
+        ac.resume().catch(() => {});
+        sync();
+        if (bg.paused) bg.play().catch(() => {});
+      } catch {}
+    }
+  }
+  function fx(good = 1) {
+    if (opts.mute || !ac) return;
+    const now = ac.currentTime;
+    for (let n = 0; n < 2; n++) {
+      let osc = ac.createOscillator(),
+        level = ac.createGain(),
+        tm = now + n * 0.05;
+      osc.type = 'sine';
+      osc.frequency.value = good < 0 ? 170 - n * 66 : good === 0 ? 95 + n * 18 : 410 + n * 220;
+      level.gain.setValueAtTime(0.001, tm);
+      level.gain.exponentialRampToValueAtTime(0.092, tm + 0.013);
+      level.gain.exponentialRampToValueAtTime(0.0001, tm + (good ? 0.22 : 0.079));
+      osc.connect(level);
+      level.connect(ac.destination);
+      osc.start(tm);
+      osc.stop(tm + 0.3);
+    }
+  }
+  function stop() {
+    clearTimeout(handle);
+    if (playing) playing.pause();
+    who = -1;
+    playing = null;
+    sync();
+    caption(-1, '');
+  }
+  function speak(i, n) {
+    stop();
+    start();
+    const k = i < 0 ? 'host' : ['veer', 'tara', 'kabir', 'isha'][i % 4];
+    const group = { hi: 0, en: 1, mix: 2 }[opts.lang];
+    const idx = group * (i < 0 ? 8 : 3) + n;
+    const sub = opts.subs === 'same' ? idx : { hi: 0, en: 1, mix: 2 }[opts.subs] * (i < 0 ? 8 : 3) + n;
+    caption(i, lines[k][sub]);
+    who = i;
+    if (!opts.mute) {
+      let a = (playing = new Audio('/voice/' + k + idx + '.mp3'));
+      a.onended = () => {
+        if (a === playing) {
+          playing = null;
+          who = -1;
+          sync();
+        }
+      };
+      sync();
+      a.play().catch(() => {});
+    }
+    handle = setTimeout(stop, 4100);
+  }
+  return {
+    start,
+    sync,
+    speak,
+    stop: () => {
+      stop();
+      bg.pause();
+    },
+    fx,
+    speaking: () => who,
+  };
+}
+// Direct browser-to-browser audio, offered only inside an active room after opt-in.
+// No recordings or relay account. Networks that disallow peer media can use text.
+export function roomAudio(signal, notify) {
+  let ticket = 0;
+  let stream,
+    me,
+    peers = new Map(),
+    seen = new Set(),
+    last,
+    blocked = new Set();
+  function drop(j) {
+    const p = peers.get(j);
+    if (!p) return;
+    p.conn.close();
+    p.el.pause();
+    p.el.srcObject = null;
+    peers.delete(j);
+  }
+  function close() {
+    ticket++;
+    blocked.clear();
+    stream?.getTracks().forEach((t) => t.stop());
+    stream = null;
+    for (let i of peers.keys()) drop(i);
+    seen.clear();
+  }
+  async function peer(j) {
+    if (peers.has(j)) return peers.get(j);
+    const conn = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    const el = new Audio(),
+      p = { conn, el };
+    el.autoplay = true;
+    peers.set(j, p);
+    conn.ontrack = (e) => {
+      el.srcObject = e.streams[0];
+      el.play().catch(() => {});
+    };
+    conn.onconnectionstatechange = () => {
+      if (conn.connectionState === 'failed') {
+        notify('Mic link failed. Text is available.');
+        drop(j);
+      }
+    };
+    for (let t of stream.getAudioTracks()) conn.addTrack(t, stream);
+    return p;
+  }
+  async function send(j, p, kind) {
+    const c = p.conn;
+    let desc = kind === 'offer' ? await c.createOffer() : await c.createAnswer();
+    await c.setLocalDescription(desc);
+    if (c.iceGatheringState !== 'complete')
+      await new Promise((res) => {
+        let tm = setTimeout(res, 2300);
+        c.onicegatheringstatechange = () => {
+          if (c.iceGatheringState === 'complete') {
+            clearTimeout(tm);
+            res();
+          }
+        };
+      });
+    if (c.localDescription && stream) signal(j, c.localDescription.toJSON());
+  }
+  async function sync(s, list) {
+    last = s;
+    if (!stream) return;
+    if (s.people[me]?.state === 'dq' || s.phase === 'end') {
+      close();
+      return;
+    }
+    for (const [j, { el }] of peers) {
+      if (!s.people[j].human || s.people[j].state !== s.people[me].state) {
+        drop(j);
+        continue;
+      }
+      let a = s.people[me].pos,
+        b = s.people[j].pos,
+        vol =
+          s.phase === 'play' && s.people[j].state === 'in'
+            ? Math.max(0, Math.min(1, (8 - Math.hypot(a[0] - b[0], a[1] - b[1])) / 5))
+            : 1;
+      el.volume = blocked.has(j) ? 0 : vol;
+    }
+    for (const e of list) {
+      const j = e.from;
+      if (seen.has(e.id) || blocked.has(j) || !stream) continue;
+      seen.add(e.id);
+      try {
+        if (e.signal.type === 'hello') {
+          if (me < j) {
+            drop(j);
+            await send(j, await peer(j), 'offer');
+          } else signal(j, { type: 'ready' });
+        } else if (e.signal.type === 'ready' && me < j) {
+          if (!peers.has(j)) await send(j, await peer(j), 'offer');
+        } else if (e.signal.type === 'offer' && j < me) {
+          drop(j);
+          let p = await peer(j);
+          await p.conn.setRemoteDescription(e.signal);
+          await send(j, p, 'answer');
+        } else if (e.signal.type === 'answer' && me < j) {
+          const p = peers.get(j);
+          if (p?.conn.signalingState === 'have-local-offer')
+            await p.conn.setRemoteDescription(e.signal);
+        } else if (e.signal.type === 'bye') drop(j);
+      } catch {
+        drop(j);
+      }
+    }
+  }
+  async function toggle(s) {
+    if (stream) {
+      for (const j of peers.keys()) signal(j, { type: 'bye' });
+      close();
+      return false;
+    }
+    try {
+      me = s.you;
+      const attempt = ++ticket;
+      const next = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+        video: false,
+      });
+      if (attempt !== ticket) {
+        next.getTracks().forEach((t) => t.stop());
+        return false;
+      }
+      stream = next;
+      for (let p of s.people)
+        if (p.state === s.people[me].state && p.human && p.id !== me) signal(p.id, { type: 'hello' });
+      notify('Mic on • Nearby players who opt in can hear you.');
+      return true;
+    } catch {
+      notify('Mic unavailable. Click a housemate for text chat.');
+      return false;
+    }
+  }
+  return {
+    sync,
+    toggle,
+    close,
+    get on() {
+      return !!stream;
+    },
+    get count() {
+      return [...peers.values()].filter((p) => p.conn.connectionState === 'connected').length;
+    },
+    block: (j) => {
+      blocked.add(j);
+      drop(j);
+    },
+  };
+}
