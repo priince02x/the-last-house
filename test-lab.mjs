@@ -4,7 +4,7 @@ const port=4783,base='http://127.0.0.1:'+port;
 const {server,token}=createLab({port,env:{}});
 await new Promise(r=>server.listen(port,'127.0.0.1',r));
 try{
- const page=await fetch(base);assert.equal(page.status,200);assert.match(await page.text(),/Local AI/);
+ const page=await fetch(base+'/?utm_source=test');assert.equal(page.status,200);assert.match(await page.text(),/Local AI/);
  const request=(body,headers={})=>fetch(base+'/run',{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
  assert.equal((await request({size:4,lang:'en'})).status,403);
  const headers={'Origin':base,'X-Lab-Token':token};
