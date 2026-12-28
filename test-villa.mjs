@@ -53,6 +53,7 @@ for (const sign of [-1, 1])
     for (let j = 0; j < 70; j++) v.move(0, 1, 1 / 30, false);
     assert(Math.abs(actor.x) > 8.3, 'Door blocked ' + [sign, z]);
   }
+for (const x of [-4.4,4.4]) assert(vis.has(key(Math.round(x*10),105)), "Rear suite doorway blocked");
 for (const [index, seat] of seats.entries()) {
   let [x, z] = seat.exit;
   assert(
@@ -64,7 +65,8 @@ for (const [index, seat] of seats.entries()) {
   v.sit(index);
   v.move(1, 0, 0.1, true);
   assert.deepEqual([p.x, p.z], seat.pos);
+  for(let yaw=0;yaw<Math.PI*2;yaw+=Math.PI/2){p.yaw=yaw;v.render(s,2+yaw);}
   v.sit(-1);
   assert.deepEqual([p.x, p.z], seat.exit);
 }
-console.log('All 6 doorways, ' + seats.length + ' seats and 8 spawn points reachable');
+console.log('All 8 rooms and passage network, ' + seats.length + ' seats and 8 spawn points reachable');

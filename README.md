@@ -75,3 +75,16 @@ This is a playable prototype for casual sessions. Challenge scores come from the
 ## Credits
 
 Developer Prince Singh. Built with ChatGPT using original character art, synthetic dialogue, and original music created with Sound. Three.js r180 is distributed under MIT. Local font licenses and library notices are included in [public/lib](public/lib/). This project is an independent fictional game.
+## V4 – Strategy house
+Eight distinct bot personalities remember up to 40 witnessed round events each. Offers and private strategy are excluded from other players' views. Trust, commitments, evidence, task scores and self-interest determine votes. Bots can betray an accepted pledge; the existing evidence and jury systems still decide the consequences. Dialogue chooses unused context-specific replies in Hindi, Hinglish or English. Recorded announcements remain; generated replies use available **local** device voices only, otherwise captions.
+
+The expanded house adds a conservatory and a strategy suite with new seating, eight accessible doorways, five physical developer boards and a baked confession room in WebGL. CPU fallback retains the earlier confession geometry. Drag to orbit while seated and during conversation; V toggles camera. The room map shows the additions.
+
+### Optional private Gemini decision test
+Not part of the public game. No key in browser code and no public AI API. Only eligible adult developer testing with synthetic characters, no real player chats, audio or personal data. Confirm your Google project is eligible for free tier and **has no billing enabled**; never enable billing or autopay. Set a fresh key in the process environment (never commit it). The adapter is disabled unless all flags below are set, validates a legal candidate ID, makes no retry, times out, and uses local strategy on failure. Limits are per process (10 calls per UTC day); the CLI performs one decision per execution. Free availability is controlled by Google, not this game.
+
+```sh
+PRIVATE_AI_TEST=1 ADULT_PRIVATE_TEST=1 GEMINI_FREE_TIER_CONFIRMED=1 node --env-file=.env.local private-ai.mjs
+```
+
+Without the flags/key, `node private-ai.mjs` runs locally. `node test-strategy.mjs` checks the adapter against a fake HTTP response, not Google's live API. Public matches remain fully independent of Gemini.

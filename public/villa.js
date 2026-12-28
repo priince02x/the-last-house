@@ -2,6 +2,7 @@ import * as T from './lib/three.module.min.js';
 import { raster } from './software.js';
 import { marks, cast, sofas, seats, nearSeat } from './house.mjs';
 import { furnish } from './rooms.js';
+import { detailedRoom } from './detail-room.js';
 const PI = Math.PI,
   V = T.Vector3,
   d = (a, b) => Math.hypot(a, b),
@@ -205,7 +206,11 @@ export function makeVilla(canvas, options, brand) {
   }
   // Architectural shell, walnut slats and floated gallery.
   box(0, 3.7, -8.35, 22, 7.4, 0.28, wood);
-  box(0, 3.7, 8.35, 22, 7.4, 0.28, wine);
+  // Two walk-through archways in the original rear wall.
+  for(const [x,w] of [[-8.35,5.3],[0,6.0],[8.35,5.3]]){
+    box(x,3.7,8.35,w,7.4,.28,wine);block(x,8.35,w,.28);
+  }
+  box(0,5.35,8.35,22,4.1,.28,wine);
   box(0, 7.36, 0, 22, 0.16, 17, dark);
   for (let sign of [-1, 1]) {
     for (let j = 0; j < 29; j++)
@@ -230,7 +235,7 @@ export function makeVilla(canvas, options, brand) {
       glow(x, 3.68, z, 1.96);
     }
     for (let y of [0.07, 3.62, 3.75, 6.88, 7.16]) {
-      box(0, y, sign * 8.07, 21, 0.06, 0.14, '#ffd38b');
+      if(sign<0||y>3.5)box(0, y, sign * 8.07, 21, 0.06, 0.14, '#ffd38b');
     }
     for (let j = 0; j < 3; j++) box(sign * (1 + j * 2.55), 7.21, 0, 0.07, 0.08, 16, '#ffdb9e');
     for (let j = 0; j < 19; j++) {
@@ -291,17 +296,32 @@ export function makeVilla(canvas, options, brand) {
           c.fillText((caught ? 'bluffing to ' : 'to ') + cast[o.to], 512, 247);
         });
   }
-  panel(
-    0,
-    2.1,
-    8.02,
-    5.4,
-    2,
-    PI,
-    'DEVELOPER PRINCE SINGH',
-    'IG @priince_singh   YT @TechKaPech',
-    'GitHub · LinkedIn · X   @priince02x',
-  );
+  // Metal-framed diegetic signs, based on the developer's reference.
+  function billboard(x,y,z,w,h,ang,title,accent,stand=false){
+    subgroup(x,y,z,ang,()=>{
+      box(0,0,0,w+.18,h+.18,.14,0x292a2e);
+      box(0,0,.084,w+.06,h+.06,.05,0x85623e);
+      const map=texture(1280,660,(c,W,H)=>{
+        let g=c.createLinearGradient(0,0,W,H);g.addColorStop(0,'#191b21');g.addColorStop(.5,'#352924');g.addColorStop(1,'#090b10');c.fillStyle=g;c.fillRect(0,0,W,H);
+        for(let k=0;k<350;k++){c.fillStyle=k%2?'#ffffff0b':'#00000019';c.fillRect((k*137)%W,(k*193)%H,4+(k%17),1+(k%5));}
+        c.strokeStyle='#a58b69';c.lineWidth=4;c.strokeRect(12,12,W-24,H-24);
+        c.textAlign='center';c.fillStyle='#f1dbc1';c.font='bold 79px Georgia';c.fillText(title,W/2,110,1190);
+        c.font='31px sans-serif';c.fillText('DEVELOPED BY',W/2,158);
+        c.fillStyle=accent;c.fillRect(280,177,720,76);c.fillStyle='#fff4de';c.font='bold 59px sans-serif';c.fillText('PRINCE SINGH',W/2,234);
+        c.font='27px sans-serif';c.fillStyle='#e0ba82';c.fillText('CONNECT WITH THE DEVELOPER',W/2,301);
+        const accounts=[['GitHub','priince02x','#b8b8bc'],['LinkedIn','priince02x','#489bc5'],['Instagram','@priince02x','#ee83a4'],['Discord','priince02x','#8398ff'],['Telegram','@priince02x','#72cbe7'],['X / Twitter','@priince02x','#e4e4e4']];
+        accounts.forEach(([n,v,color],i)=>{let X=44+(i%2)*610,Y=335+Math.floor(i/2)*96;c.strokeStyle='#765740';c.strokeRect(X,Y,580,78);c.textAlign='left';c.fillStyle=color;c.font='bold 33px sans-serif';c.fillText(n,X+18,Y+48);c.fillStyle='#fff1dc';c.font='33px sans-serif';c.fillText(v,X+249,Y+48);});
+      });
+      part(plane,new T.MeshBasicMaterial({map}),0,0,.12,w,h,1);
+      for(const i of [-1,0,1]){box(i*w*.33,h*.5+.14,.14,.30,.13,.35,0x303238);box(i*w*.33,h*.5+.075,.28,.22,.045,.15,'#ffe5b1');glow(i*w*.33,h*.5-.08,.35,.65);}
+      if(stand)for(const i of [-1,1]){box(i*w*.4,-y/2-h/4,0,.14,y-h/2,.25,0x45474a);box(i*w*.4,-y+.1,0,.72,.2,.52,0x656166);}
+    });
+  }
+  billboard(0,2.16,8.04,5.4,2.65,PI,'THE LAST HOUSE','#8c2626');
+  billboard(-13.76,2.82,-5.14,3.4,1.25,PI/2,'CAST & CREW','#624231');
+  billboard(-13.76,2.92,5.2,3.4,1.22,PI/2,'HOUSE ARCHIVE','#663340');
+  billboard(13.87,2.3,5.15,3.65,1.88,-PI/2,'AFTER HOURS','#284b50');
+  billboard(3.55,2.42,14.48,4.75,2.38,PI,'STRATEGY SUITE','#713127',true);
   for (let j = 0; j < 3; j++) {
     ring(0, 6.81 - j * 0.21, -1.25, 4.4 - j * 0.68, 0.08, gold);
     ring(0, 6.7 - j * 0.21, -1.25, 4.4 - j * 0.68, 0.035, '#fff2c8');
@@ -364,8 +384,9 @@ export function makeVilla(canvas, options, brand) {
   block(0, -3.42, 1.95, 1.95);
   shadow(0, -3.42, 3.5, 3.5);
   ring(0, 0.018, -2, 3.85, 0.017, gold);
+  let confessionSofa;
   function sofa(x, z, n, a = 0) {
-    subgroup(x, 0, z, a, () => {
+    const sofaVisual=subgroup(x, 0, z, a, () => {
       const w = n * 0.84;
       box(0, 0.23, 0, w + 0.25, 0.33, 0.98, wine);
       box(0, 0.11, 0.51, w + 0.19, 0.065, 0.026, gold);
@@ -379,6 +400,7 @@ export function makeVilla(canvas, options, brand) {
       for (let k of [-1, 1]) box((w / 2 + 0.045) * k, 0.486, 0, 0.18, 0.63, 0.98, velvet);
       shadow(0, 0, w + 1.74, 2.14);
     });
+    if(x===-13.35&&z===0)confessionSofa=sofaVisual;
     const sideways = Math.abs(Math.sin(a)) > 0.5;
     block(x, z, sideways ? 1.09 : n * 0.84 + 0.25, sideways ? n * 0.84 + 0.25 : 1.09);
   }
@@ -413,14 +435,48 @@ export function makeVilla(canvas, options, brand) {
     }
     for (let i = 0; i < 5; i++) {
       let x = s * (2.44 + i * 0.82);
+      if(Math.abs(x)>2.8&&Math.abs(x)<5.9)continue;
       box(x, 2.35, 7.96, 0.74, 3.68, 0.18, 0x632038);
       box(x - 0.31, 2.35, 7.8, 0.044, 3.75, 0.07, '#ffab65');
     }
   }
-  furnish({ box, ball, ring, tube, block, panel, shadow, glow });
+  const oldInterior=furnish({ box, ball, ring, tube, block, panel, shadow, glow, parent:staticSet });
+  if(gl)detailedRoom(staticSet).then(()=>{if(confessionSofa)confessionSofa.visible=false;oldInterior?.forEach(o=>o.visible=false);}).catch(()=>{});
+  // Separate conservatory and strategy suite, connected through the lounge.
+  box(0,-.08,11.47,13.28,.16,6.94,0x795e49);
+  box(-6.55,1.92,11.55,.23,3.84,6.56,0x29483b);
+  box(6.55,1.92,11.55,.23,3.84,6.56,wood);
+  box(0,1.92,11.55,.22,3.84,6.56,0x412b35);
+  box(-3.3,1.92,14.76,6.6,3.84,.22,0x29483b);
+  box(3.3,1.92,14.76,6.6,3.84,.22,wood);
+  box(0,3.86,11.55,13.3,.17,6.55,0x302a27);
+  block(0,11.55,.22,6.56);
+  for (const x of [-6.43,6.43])block(x,11.57,.24,6.55);
+  for(const x of [-3.53,3.53]){
+    panel(x,3.04,8.13,2.65,.38,PI,x<0?'CONSERVATORY':'STRATEGY SUITE','');
+    box(x,.019,11.56,4.5,.03,3.25,x<0?0x5d775c:0x71534b);
+    box(x,3.69,11.6,4.3,.035,.08,'#fff1bd');
+    for (const z of [9.7,12.45]){
+      const side=x<0?-5.82:5.82;
+      if(x<0){
+        tube(side,.33,z,.32,.66,0x564335);block(side,z,.65,.65);
+        for(let n=0;n<12;n++){let a=n*2.4;ball(side+Math.cos(a)*.38,1.12+.26*Math.sin(n),z+Math.sin(a)*.38,.15,.67,.095,n%2?0x37694a:0x729053,a,.48);}
+      }else{
+        box(side,.45,z,.62,.9,1.38,0x5a3b28);block(side,z,.62,1.38);
+        box(side,.94,z,.7,.1,1.49,0x302421);
+        for(let n=0;n<4;n++)box(side,.99+n*.07,z,.44,.065,.61,n%2?0x8d6d4f:0x765344);
+      }
+    }
+  }
+  for(let j=0;j<4;j++){
+    box(-5.5+j*1.46,2.41,14.59,1.02,1.48,.045,0x799e88);
+    box(-5.5+j*1.46,2.41,14.52,.08,1.54,.06,0xa08f64);
+  }
+  panel(-3.45,2.4,14.49,3.9,.8,PI,'GARDEN CONSERVATORY','A QUIET PLACE TO TALK');
+
   const valid = (x, z) =>
     Math.abs(x) < 13.98 &&
-    Math.abs(z) < 7.81 &&
+    z > -7.81 && z < 14.5 && (z < 7.82 || Math.abs(x) < 6.26) &&
     !blockers.some(([a, b, w, h]) => Math.abs(x - a) < w + 0.225 && Math.abs(z - b) < h + 0.225);
   function clearPath(x, z, u, v) {
     const count = Math.ceil(Math.hypot(u - x, v - z) / 0.11);
@@ -1130,21 +1186,22 @@ export function makeVilla(canvas, options, brand) {
     cam.rotation.set(p.pitch - pull * 0.118, p.yaw, 0, 'YXZ');
     if (p.third && p.seat >= 0) {
       const seat = seats[p.seat],
-        s = Math.sin(seat.yaw),
-        c = Math.cos(seat.yaw);
-      const away = 2.15,
-        offset = 0.53;
-      cam.position.set(p.x + s * away + c * offset, 1.59, p.z + c * away - s * offset);
-      cam.lookAt(p.x, 1.02, p.z);
+        s = -Math.sin(p.yaw),
+        c = -Math.cos(p.yaw);
+      let away=2.15;
+      while(away>.78&&!valid(p.x+s*away,p.z+c*away))away-=.12;
+      if(away<=.78){cam.position.set(p.x,1.42,p.z);cam.rotation.set(p.pitch,p.yaw,0,'YXZ');}
+      else {cam.position.set(p.x+s*away,1.59+p.pitch*.48,p.z+c*away);cam.lookAt(p.x,1.02,p.z);}
     }
     if (focus >= 0 && actors[focus]) {
       const a = actors[focus],
         b = a.body.position,
-        yaw = a.body.rotation.y;
-      const dist =
+        yaw = a.body.rotation.y+(p.talkYaw||0);
+      let dist =
         (innerWidth < 650 ? 0.74 : 0.93) + (options.motion ? 0 : 0.018 * Math.sin(time * 1.3));
+      while(dist>.35&&!valid(b.x+Math.sin(yaw)*dist,b.z+Math.cos(yaw)*dist))dist-=.1;
       cam.position.set(b.x + Math.sin(yaw) * dist, a.h * 1.56, b.z + Math.cos(yaw) * dist);
-      cam.position.y += b.y;
+      cam.position.y += b.y+(p.talkPitch||0)*.32;
       cam.lookAt(b.x, b.y + a.h * (innerWidth < innerHeight ? 1.14 : 1.485), b.z);
       if (innerWidth >= innerHeight) cam.rotateY(-0.245);
     }

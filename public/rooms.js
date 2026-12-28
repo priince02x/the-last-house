@@ -1,6 +1,6 @@
 // Six rooms around the double-height lounge. Geometry and collision share measurements.
 import { rooms } from './house.mjs';
-export function furnish({ box, ball, ring, tube, block, panel, shadow, glow }) {
+export function furnish({ box, ball, ring, tube, block, panel, shadow, glow, parent }) {
   const pi = Math.PI,
     oak = 0x74402b,
     gold = 0xbc854c,
@@ -100,7 +100,7 @@ export function furnish({ box, ball, ring, tube, block, panel, shadow, glow }) {
         0.68,
         facing,
         rooms[+right][k].toUpperCase(),
-        '0' + (k + (right ? 4 : 1)) + '   /   THE LAST HOUSE',
+        ['REST','PRIVATE','UNWIND'][k],
       );
       panel(jamb + side * 0.12, 3.04, z, 2.6, 0.62, -facing, 'LOUNGE', 'BACK TO THE HOUSE');
       for (let i of [-1, 1]) {
@@ -128,6 +128,7 @@ export function furnish({ box, ball, ring, tube, block, panel, shadow, glow }) {
   prop(-13.28, -5.18, 1, 0.59, 0.68, oak);
   lamp(-13.27, -5.18, 1.68);
   plant(-9.99, -7.4);
+  const oldStart=parent?.children.length||0;
   // The diary room has a broadcast camera, red recording lamp and fluted velvet wall.
   rug(-10.95, 0, 5, 3.47, 0x661529);
   for (let i = -10; i <= 10; i++)
@@ -139,6 +140,7 @@ export function furnish({ box, ball, ring, tube, block, panel, shadow, glow }) {
   ball(-8.51, 2.31, 0.14, 0.035, 0.035, 0.035, '#ff3b42');
   glow(-8.61, 2.31, 0.14, 0.44, 0xff3238);
   for (const z of [-1.72, 1.72]) plant(-12.54, z);
+  const oldInterior=parent?.children.slice(oldStart);
   // Reading room with book spines, warm pools of light, and a low table.
   rug(-11, 5.3, 5, 3.68, 0x285347);
   for (const z of [2.74, 7.72]) {
@@ -227,5 +229,6 @@ export function furnish({ box, ball, ring, tube, block, panel, shadow, glow }) {
     );
   plant(8.18, 3.04);
   plant(13.46, 7.6);
-  panel(14.18, 2.1, 5.28, 3.34, 0.93, -pi / 2, 'AFTER HOURS', 'T H E   T E R R A C E');
+
+  return oldInterior;
 }

@@ -60,6 +60,7 @@ async function POST(req, env) {
     }
     if (a.kind === 'new' || (match && !id)) {
       const s2 = create(size, who, now, true);
+      s2.lang = mode;
       id = code();
       key = token();
       const room2 = {

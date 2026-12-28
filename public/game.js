@@ -73,7 +73,7 @@ const esc = (x) =>
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
 const socials = [
-  ['insta', 'Instagram', 'priince_singh', 'https://www.instagram.com/priince_singh/'],
+  ['insta', 'Instagram', 'priince02x', 'https://www.instagram.com/priince02x/'],
   ['yt', 'YouTube', 'TechKaPech', 'https://www.youtube.com/@TechKaPech'],
   ['git', 'GitHub', 'priince02x', 'https://github.com/priince02x'],
   ['in', 'LinkedIn', 'priince02x', 'https://www.linkedin.com/in/priince02x/'],
@@ -356,7 +356,7 @@ function guide() {
   popup(
     'guide',
     title('Field guide', 'Survive the house') +
-      '<p>Ask for votes first. Then take on Blackout. Run through three gold seals in 22 seconds and jump over the red beam. Use the arrow or E to run towards the next seal. Keep your bonus or trade it for loyalty. Once per round, persuade a bot. A failed bluff goes public.</p><p>Reach the final two. Your former housemates and the last challenge decide who wins.</p>' +
+      '<p>Discuss votes first. Housemates remember your promises and may keep or betray their own. Then take on Blackout. Run through three gold seals in 22 seconds and jump over the red beam. Use the arrow or E to run towards the next seal. Keep your bonus or trade it for loyalty. Once per round, persuade a bot. A failed bluff goes public.</p><p>Reach the final two. Your former housemates and the last challenge decide who wins.</p>' +
       '<div class="steps">' +
       [
         ['Win a task', 'Top three earn 3, 2 and 1 strength. Everyone else starts at zero.'],
@@ -375,7 +375,7 @@ function guide() {
       ]
         .map(([h, t], j) => '<p><b>0' + (j + 1) + ' &nbsp; ' + h + '</b><br>' + t + '</p>')
         .join('') +
-      '</div><p class="muted">Desktop browser recommended. WASD to walk, drag to look, Shift to run, Space to jump, V for camera, E to talk, F to sit or stand, T for chat, M for online mic, Esc for menu. Look for six gold doorways along both sides of the lounge. On touch, use the stick and swipe to look.</p>' +
+      '</div><p class="muted">Desktop browser recommended. WASD to walk, drag to look, Shift to run, Space to jump, V for camera, E to talk, F to sit or stand, T for chat, M for online mic, Esc for menu. Explore eight walk-through doorways, including the two rear suites. Drag for 360° look while standing or seated. On touch, use the stick and swipe to look.</p>' +
       actionrow(b('credits', 'Developer'), primary('close', 'Got it', 'ok')),
     true,
   );
@@ -595,6 +595,7 @@ async function enter() {
       close();
       me = choice;
       S = create(number, choice);
+      S.lang=opts.lang;
       begin(S, Date.now());
       tut = -1;
       store.set('played', true);
@@ -644,9 +645,10 @@ async function api(data) {
   return r;
 }
 let queue = Promise.resolve();
+let voicedMessage=0;
 function send(kind, data = {}) {
   if (!state) return;
-  const a = { kind, ...data, seq: state.seq };
+  const a = { kind, ...data, seq: state.seq, lang:opts.lang };
   if (!online) {
     action(S, me, a);
     refresh(structuredClone(view(S, me)));
@@ -766,7 +768,11 @@ function refresh(s) {
     );
     if (gift) msg(cast[gift.from] + L(' gave you +1 strength!', ' ne tumhe +1 strength di!'));
   }
-  if (panel === 'chat') fillChat();
+  if (panel === 'chat') {
+    fillChat();
+    const incoming=s.msgs.findLast(m=>m.dynamic&&m.j===me&&m.i===person&&!blocked.has(m.i));
+    if(incoming&&incoming.time>voicedMessage){voicedMessage=incoming.time;sound.say(incoming.i,incoming.msg,opts.lang);}
+  }
   if (
     !change &&
     panel === 'convo' &&
@@ -981,6 +987,7 @@ async function practice(explore = false) {
   tut = touring ? -1 : 0;
   me = choice;
   const temp = create(choice >= 6 ? 8 : choice >= 4 ? Math.max(6, number) : number, choice);
+  temp.lang=opts.lang;
   begin(temp, Date.now());
   if (touring) {
     S = temp;
@@ -1088,7 +1095,7 @@ function demo(a) {
   }
   if (a === 'plan') {
     status.textContent =
-      'Three rooms on either side of the lounge. Open the grid icon during a tour.';
+      'Three rooms on either side, plus two rear suites. Open the grid icon during a tour.';
     return;
   }
   if (a === 'jump') jump();
@@ -1467,7 +1474,7 @@ function renderStage() {
 
 function floorPlan() {
   const active =
-    Math.abs(p?.x ?? 0) < 6.62 && p?.z > 5 ? 'South sofa' : locationName(p?.x || 0, p?.z || 0);
+    Math.abs(p?.x ?? 0) < 6.62 && p?.z > 5 && p?.z < 8.23 ? 'South sofa' : locationName(p?.x || 0, p?.z || 0);
   const tile = (n) =>
     '<div class="' +
     (active === n ? 'here' : '') +
@@ -1489,13 +1496,16 @@ function floorPlan() {
         'Library',
         'South sofa',
         'Pool terrace',
+        'Garden conservatory',
+        'Rear passage',
+        'Strategy suite',
       ]
         .map(tile)
         .join('') +
       '</div>' +
       '<p>' +
       L(
-        'Face the crown screen. Walk through any of the six lit doorways. Near a sofa, tap Sit or press F.',
+        'Face the crown screen. Walk through any of the eight lit doorways. Near a sofa, tap Sit or press F.',
         'Crown screen ki taraf dekho. Dono side teen darwaaze hain. Sofa ke saamne F ya Sit dabao.',
       ) +
       '</p>' +
@@ -1560,7 +1570,7 @@ function convo(j, talk = true) {
   let q = state.people[j];
   if (!q || j === me || q.state !== self().state || q.state === 'dq')
     return msg('Only players on your side can chat.');
-  person = focus = j;
+  person = focus = j; if(p){p.talkYaw=0;p.talkPitch=0;}
   const from = state.offers.find((o) => o.from === j && o.to === me),
     to = state.offers.find((o) => o.from === me && o.to === j);
   const deal = self().state === 'in' && state.phase === 'play' && !self().locked,
@@ -1609,7 +1619,7 @@ function chat(j) {
           : 'Everyone on your side'
         : q.human
           ? 'Private message'
-          : 'Private • Scripted bot',
+          : 'Private • Strategy bot',
       j === -1
         ? floorChat()
           ? 'Final discussion'
@@ -1700,7 +1710,7 @@ document.addEventListener('submit', (e) => {
   input.focus();
 });
 function fight(j) {
-  person = focus = j;
+  person = focus = j; if(p){p.talkYaw=0;p.talkPitch=0;}
   popup(
     'fight',
     title('House rule', 'Fight ' + cast[j] + '?') +
@@ -2093,7 +2103,7 @@ document.addEventListener('pointerdown', (e) => {
     }, 2000);
     return;
   }
-  if (panel || !p || route !== 'game' || world.hidden) return;
+  if ((panel && focus<0) || !p || route !== 'game' || world.hidden) return;
   if (e.target.closest('#stick')) {
     stick = e.pointerId;
     steer(e);
@@ -2107,8 +2117,13 @@ document.addEventListener('pointermove', (e) => {
   if (look?.id !== e.pointerId || !p) return;
   let k = opts.sens * (e.pointerType === 'touch' ? 0.006 : 0.004);
   look.travel += Math.hypot(e.clientX - look.x, e.clientY - look.y);
-  p.yaw -= (e.clientX - look.x) * k;
-  p.pitch = Math.max(-1.1, Math.min(0.85, p.pitch - (e.clientY - look.y) * k));
+  if(panel&&focus>=0){
+    p.talkYaw=(p.talkYaw||0)-(e.clientX-look.x)*k;
+    p.talkPitch=Math.max(-1,Math.min(1,(p.talkPitch||0)-(e.clientY-look.y)*k));
+  }else{
+    p.yaw -= (e.clientX - look.x) * k;
+    p.pitch = Math.max(-1.1, Math.min(0.85, p.pitch - (e.clientY - look.y) * k));
+  }
   look.x = e.clientX;
   look.y = e.clientY;
 });
@@ -2475,7 +2490,7 @@ async function finishRace(won) {
 function sealChoice(result = null) {
   if (!self().done || self().spent || self().task < 65 || state.task !== 3) return;
   const j = pickRival();
-  person = focus = j;
+  person = focus = j; if(p){p.talkYaw=0;p.talkPitch=0;}
   const candidates = active(state).filter((q) => q.id !== me);
   popup(
     'convo',

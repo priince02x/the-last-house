@@ -22,8 +22,8 @@ export function soundtrack(opts, caption) {
   }
   function sync() {
     if (fxTrack && opts.mute) fxTrack.pause();
-    if (fxTrack) fxTrack.volume = opts.mute ? 0 : fxTrack.base * (playing ? 0.22 : 1);
-    bg.volume = opts.mute ? 0 : opts.music * (playing ? 0.045 : 0.25);
+    if (fxTrack) fxTrack.volume = opts.mute ? 0 : fxTrack.base * (playing || synthetic ? 0.22 : 1);
+    bg.volume = opts.mute ? 0 : opts.music * (playing || synthetic ? 0.045 : 0.25);
     if (playing) playing.volume = opts.mute ? 0 : (opts.voice ?? 1);
   }
   function start() {
@@ -58,6 +58,7 @@ export function soundtrack(opts, caption) {
     }
   }
   let pending = [];
+  let synthetic=null;
   const preload = new Map();
   function warm(lang) {
     if (opts.mute) return;
@@ -70,6 +71,7 @@ export function soundtrack(opts, caption) {
     }
   }
   function stop() {
+    if(synthetic){synthetic=null;globalThis.speechSynthesis?.cancel();}
     clearTimeout(handle);
     pending = [];
     if (playing) {
@@ -137,7 +139,19 @@ export function soundtrack(opts, caption) {
     const sub = opts.subs === 'same' ? idx : { hi: 0, en: 1, mix: 2 }[opts.subs] * count + line;
     deliver(i, (extra ? 'x' : '') + k + idx, (extra ? takes : lines)[k][sub]);
   }
+  function say(i,text,lang){
+    stop(); start(); caption(i,text);
+    const engine=globalThis.speechSynthesis;
+    const voice=engine?.getVoices().filter(v=>v.localService&&v.lang.toLowerCase().startsWith(lang==='en'?'en':'hi'));
+    if(opts.mute||!voice?.length||!globalThis.SpeechSynthesisUtterance){handle=setTimeout(()=>caption(-1,''),Math.max(3000,text.length*60));return;}
+    const job=new SpeechSynthesisUtterance(text);synthetic=job;who=i;
+    job.voice=voice[i%voice.length];job.lang=job.voice.lang;job.rate=.94+(i%3)*.035;job.pitch=.86+(i%4)*.09;job.volume=opts.voice??1;
+    bg.volume=opts.music*.045;
+    const done=()=>{if(synthetic!==job)return;synthetic=null;who=-1;sync();caption(-1,'');};
+    job.onend=job.onerror=done;engine.speak(job);
+  }
   return {
+    say,
     clear: stop,
     meeting,
     warm,
@@ -153,7 +167,7 @@ export function soundtrack(opts, caption) {
     fx,
     speaking: () => who,
     mouth: () =>
-      playing && who >= 0 ? Number(speech[Math.floor(playing.currentTime * 20)] || 0) / 9 : 0,
+      synthetic ? .36 : playing && who >= 0 ? Number(speech[Math.floor(playing.currentTime * 20)] || 0) / 9 : 0,
   };
 }
 // Direct browser-to-browser audio, offered only inside an active room after opt-in.

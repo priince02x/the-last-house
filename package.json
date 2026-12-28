@@ -9,6 +9,6 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node test.mjs && node test-villa.mjs && node test-audio.mjs && node test-rooms.mjs"
+    "test": "node test.mjs && node test-villa.mjs && node test-audio.mjs && node test-rooms.mjs && node test-strategy.mjs"
   }
 }

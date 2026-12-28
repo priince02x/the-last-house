@@ -61,6 +61,7 @@ export async function POST(req: Request) {
     }
     if (a.kind === 'new' || (match && !id)) {
       const s = create(size, who, now, true);
+      s.lang = mode;
       id = code();
       key = token();
       const room = {
