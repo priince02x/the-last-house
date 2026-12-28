@@ -13,6 +13,8 @@ import {
   sealScore,
 } from './house.mjs';
 import { soundtrack, roomAudio } from './audio.js';
+import {billboards} from './billboards.mjs';
+let boardIndex=-1;
 const $ = (s) => document.querySelector(s),
   $$ = (s) => [...document.querySelectorAll(s)];
 const paths = {
@@ -984,6 +986,7 @@ async function practice(explore = false) {
   sound.clear();
   route = 'game';
   touring = explore;
+  boardIndex=-1;
   tut = touring ? -1 : 0;
   me = choice;
   const temp = create(choice >= 6 ? 8 : choice >= 4 ? Math.max(6, number) : number, choice);
@@ -1228,7 +1231,7 @@ function updateActions() {
   if (touring) {
     $('#objective').textContent = 'Free exploration';
     $('#actions').innerHTML =
-      b('plan', 'House map', 'grid') + primary('endTour', 'Back to rules', 'back');
+      b('plan', 'House map', 'grid') + b('boardTour','3D poster tour','camera') + primary('endTour', 'Back to rules', 'back');
     return;
   }
   if (inDiscussion) {
@@ -2002,6 +2005,7 @@ document.addEventListener('click', async (e) => {
   if (a === 'replay') return sound.meeting(meetingIndex());
   if (a === 'seat') return useSeat();
   if (a === 'plan') return floorPlan();
+  if(a==='boardTour'&&touring&&scene){boardIndex=(boardIndex+1)%billboards.length;if(scene.inspectBoard(boardIndex))msg(billboards[boardIndex].name+' • Poster '+(boardIndex+1)+' / '+billboards.length+' • Tap again for next');return;}
   if (a === 'camera') return camera();
   if (a === 'jump') return jump();
   if (a === 'pause') return touring ? floorPlan() : pause();

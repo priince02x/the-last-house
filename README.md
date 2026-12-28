@@ -115,3 +115,14 @@ The flags are developer attestations, not an age or billing verification service
 ### Testing
 
 `node test-v5.mjs` exercises full matches with mocked Gemini responses, legal application of alliance/vote decisions, multilingual lines, private memory isolation, invalid outputs, HTTP 429 fallback and concurrent persistent quota. No live Gemini request is made by the tests.
+## V6 — 3D creator gallery and private dashboard
+
+In **Explore villa**, select **3D poster tour** to cycle through five physical developer boards. Each board has a validated clear viewing point; four are freestanding with collision and the main lounge board is mounted above the sofa. Layered metal frames, a raised nameplate, bolted feet and lit hoods are real geometry. Normal movement and existing room routes are unchanged. The tour shortcut is unavailable in competitive matches.
+
+For the separate private AI development dashboard, run:
+
+```sh
+node private-lab.mjs
+```
+
+Open http://127.0.0.1:4782 in the same computer's browser. Select cast size and language, start an episode and watch the streamed bot decisions and dialogue. The server binds only to loopback, rejects cross-origin requests and arbitrary inputs, and reads the optional fresh Gemini key only from its process environment. Use the same developer eligibility and unbilled-project checks in V5 above; replace the CLI command with `node private-lab.mjs` if starting the graphical dashboard. It remains a synthetic developer simulation, not a public AI endpoint. Actual live model use is unverified until the developer supplies a valid, eligible key. No API key entry is accepted in the page.

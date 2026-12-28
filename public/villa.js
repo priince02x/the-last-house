@@ -3,6 +3,7 @@ import { raster } from './software.js';
 import { marks, cast, sofas, seats, nearSeat } from './house.mjs';
 import { furnish } from './rooms.js';
 import { detailedRoom } from './detail-room.js';
+import { billboards } from './billboards.mjs';
 const PI = Math.PI,
   V = T.Vector3,
   d = (a, b) => Math.hypot(a, b),
@@ -296,32 +297,73 @@ export function makeVilla(canvas, options, brand) {
           c.fillText((caught ? 'bluffing to ' : 'to ') + cast[o.to], 512, 247);
         });
   }
-  // Metal-framed diegetic signs, based on the developer's reference.
-  function billboard(x,y,z,w,h,ang,title,accent,stand=false){
-    subgroup(x,y,z,ang,()=>{
-      box(0,0,0,w+.18,h+.18,.14,0x292a2e);
-      box(0,0,.084,w+.06,h+.06,.05,0x85623e);
-      const map=texture(1280,660,(c,W,H)=>{
-        let g=c.createLinearGradient(0,0,W,H);g.addColorStop(0,'#191b21');g.addColorStop(.5,'#352924');g.addColorStop(1,'#090b10');c.fillStyle=g;c.fillRect(0,0,W,H);
-        for(let k=0;k<350;k++){c.fillStyle=k%2?'#ffffff0b':'#00000019';c.fillRect((k*137)%W,(k*193)%H,4+(k%17),1+(k%5));}
-        c.strokeStyle='#a58b69';c.lineWidth=4;c.strokeRect(12,12,W-24,H-24);
-        c.textAlign='center';c.fillStyle='#f1dbc1';c.font='bold 79px Georgia';c.fillText(title,W/2,110,1190);
-        c.font='31px sans-serif';c.fillText('DEVELOPED BY',W/2,158);
-        c.fillStyle=accent;c.fillRect(280,177,720,76);c.fillStyle='#fff4de';c.font='bold 59px sans-serif';c.fillText('PRINCE SINGH',W/2,234);
-        c.font='27px sans-serif';c.fillStyle='#e0ba82';c.fillText('CONNECT WITH THE DEVELOPER',W/2,301);
-        const accounts=[['GitHub','priince02x','#b8b8bc'],['LinkedIn','priince02x','#489bc5'],['Instagram','@priince02x','#ee83a4'],['Discord','priince02x','#8398ff'],['Telegram','@priince02x','#72cbe7'],['X / Twitter','@priince02x','#e4e4e4']];
-        accounts.forEach(([n,v,color],i)=>{let X=44+(i%2)*610,Y=335+Math.floor(i/2)*96;c.strokeStyle='#765740';c.strokeRect(X,Y,580,78);c.textAlign='left';c.fillStyle=color;c.font='bold 33px sans-serif';c.fillText(n,X+18,Y+48);c.fillStyle='#fff1dc';c.font='33px sans-serif';c.fillText(v,X+249,Y+48);});
+  // Sculpted signs: recessed panel, layered metal rails, raised nameplate,
+  // bolted mounting pads, actual support legs and hooded light fixtures.
+  function billboard({pos:[x,y,z],size:[w,h],yaw:ang,title,accent,stand}){
+    const metal=new T.MeshStandardMaterial({color:0x272a2e,metalness:.7,roughness:.4});
+    const trim=new T.MeshStandardMaterial({color:0xa7804f,metalness:.72,roughness:.31});
+    const label=(str,font,ink,bg,W,H)=>{
+      const map=texture(W,H,(c,W,H)=>{
+        c.clearRect(0,0,W,H);if(bg){c.fillStyle=bg;c.fillRect(0,0,W,H);}
+        c.textAlign='center';c.textBaseline='middle';c.fillStyle=ink;c.font=font;
+        c.fillText(str,W/2,H/2,W-30);
       });
-      part(plane,new T.MeshBasicMaterial({map}),0,0,.12,w,h,1);
-      for(const i of [-1,0,1]){box(i*w*.33,h*.5+.14,.14,.30,.13,.35,0x303238);box(i*w*.33,h*.5+.075,.28,.22,.045,.15,'#ffe5b1');glow(i*w*.33,h*.5-.08,.35,.65);}
-      if(stand)for(const i of [-1,1]){box(i*w*.4,-y/2-h/4,0,.14,y-h/2,.25,0x45474a);box(i*w*.4,-y+.1,0,.72,.2,.52,0x656166);}
+      return new T.MeshBasicMaterial({map,transparent:!bg,depthWrite:!!bg});
+    };
+    subgroup(x,y,z,ang,()=>{
+      box(0,0,0,w+.17,h+.17,.16,metal);
+      box(0,0,.10,w+.07,h+.07,.075,trim);
+      box(0,0,.15,w,h,.07,0x11151a);
+      for(const i of [-1,1]){
+        box(i*(w/2+.025),0,.205,.065,h+.12,.105,metal);
+        box(0,i*(h/2+.025),.205,w+.12,.065,.105,metal);
+        for(const j of [-1,1])ball(i*(w/2-.06),j*(h/2-.06),.268,.04,.04,.025,trim);
+      }
+      const map=texture(1600,960,(c,W,H)=>{
+        let g=c.createLinearGradient(0,0,W,H);g.addColorStop(0,'#191b21');g.addColorStop(.5,'#352924');g.addColorStop(1,'#090b10');
+        c.fillStyle=g;c.fillRect(0,0,W,H);
+        for(let k=0;k<650;k++){c.fillStyle=k%2?'#ffffff0b':'#00000019';c.fillRect((k*137)%W,(k*193)%H,4+(k%17),1+(k%5));}
+        c.strokeStyle='#a58b69';c.lineWidth=3;c.strokeRect(17,17,W-34,H-34);
+        c.textAlign='center';c.fillStyle='#f1dbc1';c.font='bold 92px Georgia';c.fillText(title,W/2,125,1460);
+        c.font='36px sans-serif';c.fillText('DEVELOPED BY',W/2,220);
+        c.font='32px sans-serif';c.fillStyle='#e0ba82';c.fillText('CONNECT WITH THE DEVELOPER',W/2,470);
+        const accounts=[['GitHub','priince02x','#d1d1d5'],['LinkedIn','priince02x','#68b6df'],['Instagram','@priince02x','#ff9ebd'],['Discord','priince02x','#a2afff'],['Telegram','@priince02x','#8cd9ef'],['X / Twitter','@priince02x','#e4e4e4']];
+        accounts.forEach(([n,v,color],i)=>{
+          let X=55+(i%2)*760,Y=512+Math.floor(i/2)*133;
+          c.fillStyle='#111319';c.fillRect(X,Y,730,112);c.strokeStyle='#86664b';c.strokeRect(X,Y,730,112);
+          c.textAlign='left';c.fillStyle=color;c.font='bold 41px sans-serif';c.fillText(n,X+24,Y+47);
+          c.fillStyle='#fff1dc';c.font='40px sans-serif';c.fillText(v,X+24,Y+91);
+        });
+      });
+      part(plane,new T.MeshBasicMaterial({map}),0,0,.19,w,h,1);
+      // A real, separately extruded plate with embossed title face.
+      box(0,h*.16,.23,w*.78,h*.16,.10,metal);
+      box(0,h*.16,.29,w*.75,h*.143,.055,trim);
+      box(0,h*.16,.325,w*.72,h*.126,.033,0x24131a);
+      part(plane,label('PRINCE SINGH','bold 105px Georgia','#ffead3',accent,1200,180),0,h*.16,.344,w*.70,h*.115,1);
+      for(const i of [-1,0,1]){
+        box(i*w*.32,h*.5+.09,.18,.055,.19,.06,metal,0,0,-i*.2);
+        box(i*w*.32,h*.5+.20,.26,.28,.12,.34,metal,0,.22);
+        box(i*w*.32,h*.5+.12,.34,.21,.026,.19,'#fff0ce',0,.22);
+        glow(i*w*.32,h*.5+.02,.38,.46,0xffbb6b);
+      }
+      if(stand){
+        const leg=Math.max(.24,y-h/2+.08);
+        for(const i of [-1,1]){
+          box(i*w*.40,-y+leg/2,.02,.115,leg,.15,metal);
+          box(i*w*.40,-y+.07,.02,.56,.14,.52,0x666168);
+          for(const j of [-1,1])ball(i*w*.40+j*.18,-y+.15,.16,.045,.025,.045,trim);
+        }
+        box(0,-y+leg*.55,0,w*.82,.085,.085,metal);
+      }
     });
+    if(stand) {
+      const horizontal=Math.abs(Math.sin(ang))<.5;
+      block(x,z,horizontal?w+.14:.52,horizontal?.52:w+.14);
+      shadow(x,z,horizontal?w+.65:1.0,horizontal?1.0:w+.65);
+    }
   }
-  billboard(0,2.16,8.04,5.4,2.65,PI,'THE LAST HOUSE','#8c2626');
-  billboard(-13.76,2.82,-5.14,3.4,1.25,PI/2,'CAST & CREW','#624231');
-  billboard(-13.76,2.92,5.2,3.4,1.22,PI/2,'HOUSE ARCHIVE','#663340');
-  billboard(13.87,2.3,5.15,3.65,1.88,-PI/2,'AFTER HOURS','#284b50');
-  billboard(3.55,2.42,14.48,4.75,2.38,PI,'STRATEGY SUITE','#713127',true);
+  billboards.forEach(billboard);
   for (let j = 0; j < 3; j++) {
     ring(0, 6.81 - j * 0.21, -1.25, 4.4 - j * 0.68, 0.08, gold);
     ring(0, 6.7 - j * 0.21, -1.25, 4.4 - j * 0.68, 0.035, '#fff2c8');
@@ -989,6 +1031,12 @@ export function makeVilla(canvas, options, brand) {
     };
     return p;
   }
+  function inspectBoard(index){
+    const b=billboards[index];if(!b||!p||!valid(...b.view))return false;
+    if(p.seat>=0)sit(-1);
+    [p.x,p.z]=b.view;p.yaw=Math.atan2(p.x-b.pos[0],p.z-b.pos[2]);p.pitch=Math.atan2(b.pos[1]-p.height,Math.hypot(p.x-b.pos[0],p.z-b.pos[2]));p.third=false;p.vx=p.vz=p.jt=p.jump=0;
+    return true;
+  }
   function resize() {
     quality = options.quality;
     let aspect = innerWidth / innerHeight;
@@ -1251,5 +1299,5 @@ export function makeVilla(canvas, options, brand) {
       ? [(marker.x + 1) * 50, (1 - marker.y) * 50]
       : null;
   }
-  return { reset, resize, move, render, project, pickActor, seatHint, sit, valid, gpu: !!gl };
+  return { reset, resize, move, render, project, pickActor, seatHint, sit, valid, inspectBoard, gpu: !!gl };
 }

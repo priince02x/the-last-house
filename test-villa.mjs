@@ -1,5 +1,6 @@
 // Build the same 3D objects used by the game. Only the canvas and image loader are stubbed.
 import assert from 'node:assert/strict';
+import {billboards} from './public/billboards.mjs';
 import { makeVilla } from './public/villa.js';
 import { rooms, marks, seats, create, begin, view, locationName } from './public/house.mjs';
 const ctx = new Proxy(
@@ -46,6 +47,14 @@ for (let i = 0; i < list.length; i++) {
 }
 for (const n of rooms.flat()) assert(names.has(n), n + ' is blocked');
 for (const [x, z] of marks) assert(v.valid(x, z));
+for(const [index,b] of billboards.entries()){
+ assert(vis.has(key(Math.round(b.view[0]*10),Math.round(b.view[1]*10))),b.name+' poster viewing area blocked');
+ p=v.reset(0);assert(v.inspectBoard(index));assert.deepEqual([p.x,p.z],b.view);
+ assert(Math.abs(Math.sin(p.yaw)*Math.hypot(p.x-b.pos[0],p.z-b.pos[2])-(p.x-b.pos[0]))<.001);
+ v.render(s,1.5+index);
+ if(b.stand)assert(!v.valid(b.pos[0],b.pos[2]),b.name+' billboard lacks collision');
+}
+
 for (const sign of [-1, 1])
   for (let z of [-5.15, 0, 5.15]) {
     const actor = v.reset(0, [sign * 4, z]);
@@ -69,4 +78,4 @@ for (const [index, seat] of seats.entries()) {
   v.sit(-1);
   assert.deepEqual([p.x, p.z], seat.exit);
 }
-console.log('All 8 rooms and passage network, ' + seats.length + ' seats and 8 spawn points reachable');
+console.log('All 8 rooms and passage network, ' + seats.length + ' seats, five poster viewpoints and 8 spawn points reachable');
