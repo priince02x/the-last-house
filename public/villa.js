@@ -1181,13 +1181,14 @@ export function makeVilla(canvas, options, brand) {
       const rhythm = options.motion ? 0 : Math.sin(time * (1.56 + 0.16 * (id % 4)) + id * 3);
       const swing = Math.sin(step) * weight * (0.36 + 0.13 * Math.min(1, speed / 3.45));
       const speakingNow = id === speaking;
+      const expressive = options.motion?0:([.9,.48,1.25,.72,.4,1.12,.85,.64][id]||.75);
       a.chest.scale.y = 1 + rhythm * 0.009;
       a.legs.forEach((m, k) => {
         const phase = step + PI * k;
         const bend = weight * Math.max(0, Math.sin(phase + 1.06)) * 0.73;
         m.rotation.x = (k ? 1 : -1) * swing - bend * 0.24 - 1.265 * sit;
         a.knees[k].rotation.x = bend + 1.25 * sit;
-        a.elbows[k].rotation.x = -0.11 - 0.35 * weight - 0.54 * sit - (speakingNow && k ? 0.38 : 0);
+        a.elbows[k].rotation.x = -0.11 - 0.35 * weight - 0.54 * sit - (speakingNow && k ? .38*expressive : 0);
       });
       a.chest.rotation.z = 0.025 * weight * Math.cos(step) + 0.013 * rhythm;
       a.chest.rotation.y = -0.103 * weight * Math.sin(step) + 0.024 * rhythm;
@@ -1207,13 +1208,13 @@ export function makeVilla(canvas, options, brand) {
           (k ? -1 : 1) * swing -
           0.072 -
           0.22 * sit -
-          (speakingNow && k ? 0.36 + 0.15 * Math.cos(4.5 * time) : 0) +
+          (speakingNow && k ? expressive*(0.36 + 0.15 * Math.cos(4.5 * time)) : 0) +
           0.025 * rhythm;
         m.rotation.x += (aim - m.rotation.x) * blend;
       });
       a.head.rotation.y = 0.095 * rhythm + clamp(turn, -0.35, 0.35) * 0.56;
       a.head.rotation.x =
-        0.03 * rhythm + (speakingNow ? 0.035 * Math.sin(time * 7) + 0.045 * voice : 0);
+        0.03 * rhythm + (speakingNow ? expressive*(0.035 * Math.sin(time * 7) + 0.045 * voice) : 0);
     }
     let pull = p.third ? 2.35 : 0;
     const shoulder = race && p.third ? 0.56 : 0;
