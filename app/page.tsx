@@ -6,7 +6,7 @@ export default function Home() {
       const s = document.createElement('script');
       s.type = 'module';
       s.id = 'house-script';
-      s.src = '/game.js?v=7';
+      s.src = '/game.js?v=8';
       document.body.appendChild(s);
     }
   }, []);
