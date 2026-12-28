@@ -69,3 +69,11 @@ The home screen now includes **Join room with code** directly, and **Play with f
 The local dialogue engine classifies greetings, jokes, food, thanks, repair, proof, votes and alliances; it considers witnessed commitments, score gaps and individual trust, and chooses unused lines across the cast where possible. Fictional contestants have distinct signatures and speech/gesture settings. Device voices depend on installed local speech synthesis; captions remain available. This is rule-based dialogue, not a public LLM. The private Gemini lab uses the same emotional context and richer prompts, retains its ten-attempt daily cap, and fixes Windows startup and benign URL query parameters. No new secret, billing, or service is required.
 
 Run `node test-v7.mjs` alongside the existing tests. For private Gemini testing, use the V5 instructions; users who previously exposed a key must revoke it before testing a fresh one.
+
+## V8 — Final: on-device conversations and contextual strategy
+
+Standard AI composes topic-specific replies using personality, witnessed promises, trust and the remaining cast. Independent voting remains authoritative in the rules engine. No account or download is required for Standard AI.
+
+Home → **On-device AI** optionally downloads Qwen2.5-1.5B-Instruct and the pinned WebLLM runtime to a compatible WebGPU computer. This mode provides generated private solo conversations without an API key or paid inference. Downloads may be GB-scale and need network access to the model/CDN hosts; prompts are processed on device. Unsupported hardware, failed/slow generation or invalid/repeated replies fall back to Standard AI; online rooms use Standard AI. Bot decisions, alliances and scoring remain rule-based. Speech uses available device voices. Do not enter personal information or secrets into game chat.
+
+`npm test` includes the V8 repeated-topic and simulated worker tests. Real model inference requires compatible hardware and is not established by simulated tests. Private Gemini lab remains optional, with the existing cap; exposed keys must be revoked.
