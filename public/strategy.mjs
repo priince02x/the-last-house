@@ -1,3 +1,4 @@
+import {compose,extraIntent} from './story-dialogue.mjs';
 import {lines as drama,dramaLine,moodOf,voices} from './drama.mjs';
 // Private match state. Each bot remembers only events it witnessed.
 export const personalities = [
@@ -72,7 +73,7 @@ export function botOffers(s){
 }
 const tables={
  en:{
-  broken:['Last time you broke our agreement. Give me a real reason to reconsider.','I remember the promise you made. Words alone won’t fix that.','Your actions will decide my vote this time.'],
+  broken:['Last time you broke our promise. Give me a real reason to reconsider.','I remember the promise you made. Words alone won’t fix that.','Your actions will decide my vote this time.'],
   ally:['You backed me before. I’m listening.','We have history. Let’s see who else is with us.','I trust you more after what you did for me.'],
   vote:['I need a vote as much as you do. What are you offering?','A safe alliance matters more than a speech.','Let’s talk before I make my decision.'],
   proof:['If you have real evidence, put it on the screen.','I only believe what I can verify.','Show me the clip before I take sides.'],
@@ -114,8 +115,9 @@ function localIntent(s,id,from,message){
  if(/thank|shukriya|dhanyavaad|धन्यवाद|शुक्रिया/i.test(m))return 'thanks';
  if(/shut up|hate|idiot|chup|stupid|बेवकूफ|चुप/i.test(m))return 'calm';
  const prior=b.mem.filter(e=>e.other===from&&e.kind==='heard').at(-1)?.detail;
- if(/sorry|maaf|माफ|apolog/i.test(m)) return rel<0?'repair':'neutral';
+ if(/sorry|maaf|माफ|apolog/i.test(m)) return 'repair';
  if(/why|kyun|kyu|क्यों|reason|plan|strategy|योजना/i.test(m))return 'plan';
+ const topic=extraIntent(m);if(topic)return topic;
  if(/proof|expose|lie|dhok|सबूत|धोख/i.test(m))return 'proof';
  if(/vote|save|deal|promise|pakka|bharosa|बचा|वोट|वादा|भरोसा/i.test(m))return 'vote';
  if(/friend|ally|alliance|team|dost|saath|दोस्त|साथ|गठबंधन/i.test(m))return 'alliance';
@@ -147,7 +149,9 @@ export function reply(s,id,from,message){
  const base=lang[kind]||adaptive[language]?.[kind]||[];
  const extras=drama[kind]||[];
  const contextual=extras.map((_,i)=>dramaLine(kind,language,name,i));
- const pool=[...contextual,...base];
+ const nonce=Math.floor(noise(s,id,from,Math.max(0,b.mem.length)+73)*10000);
+ const generated=Array.from({length:12},(_,i)=>compose(s,id,from,kind,language,b,mood,nonce+i)).filter(Boolean);
+ const pool=[...new Set([...generated,...contextual,...base])];
  if(!pool.length)pool.push(...drama.neutral.map((_,i)=>dramaLine('neutral',language,name,i)));
  const offset=Math.floor(noise(s,id,from,b.mem.length)*pool.length);
  const ordered=pool.map((_,i)=>pool[(i+offset)%pool.length]);
@@ -159,7 +163,7 @@ export function reply(s,id,from,message){
   const extended=ordered.map(l=>l+' '+signature).filter(l=>l.length<=150);
   line=extended.find(l=>!b.usedLines.includes(l))||ordered[0];
  }
- b.usedLines.push(line);b.usedLines=b.usedLines.slice(-24);
+ b.usedLines.push(line);b.usedLines=b.usedLines.slice(-36);
  return line;
 }
 
