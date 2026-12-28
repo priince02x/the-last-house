@@ -4,6 +4,7 @@ import {createServer} from 'node:http';
 import {randomBytes} from 'node:crypto';
 import {homedir} from 'node:os';
 import path from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {createGeminiAgent,MODEL} from './lib/gemini-v5.mjs';
 import {runPrivateMatch} from './lib/private-match.mjs';
 import {dailyQuota} from './lib/private-quota.mjs';
@@ -20,7 +21,7 @@ export function createLab({env=process.env,agent,port=4782}={}){
   res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'nonce-"+token+"'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'");
   function send(status,body,type='application/json'){res.writeHead(status,{'Content-Type':type});res.end(type==='application/json'?JSON.stringify(body):body)}
   if(req.headers.host!=='127.0.0.1:'+port)return send(403,{error:'Local access only'});
-  if(req.method==='GET'&&req.url==='/')return send(200,page(token,enabled()),'text/html; charset=utf-8');
+  if(req.method==='GET'&&new URL(req.url,'http://127.0.0.1').pathname==='/')return send(200,page(token,enabled()),'text/html; charset=utf-8');
   if(req.method!=='POST'||req.url!=='/run')return send(404,{error:'Not found'});
   if(req.headers.origin!==origin||req.headers['x-lab-token']!==token)return send(403,{error:'Unauthorized origin'});
   if(busy)return send(409,{error:'Match already running'});
@@ -45,6 +46,6 @@ function page(token,enabled){
  by('run').onclick=async()=>{by('run').disabled=true;by('feed').replaceChildren();by('result').textContent='Simulation running…';try{const r=await fetch('/run',{method:'POST',headers:{'Content-Type':'application/json','X-Lab-Token':'${token}'},body:JSON.stringify({size:Number(by('size').value),lang:by('lang').value})});if(!r.ok)throw Error('Unable to start');const reader=r.body.getReader(),decode=new TextDecoder();let pending='';for(;;){const {value,done}=await reader.read();pending+=decode.decode(value||new Uint8Array(),{stream:!done});const lines=pending.split('\\n');pending=lines.pop();for(const line of lines)if(line)render(JSON.parse(line));if(done)break}}catch{by('result').textContent='Could not complete the match.'}finally{by('run').disabled=false}}
  </script></html>`;
 }
-if(process.argv[1]&&path.resolve(process.argv[1])===new URL(import.meta.url).pathname){
+if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url){
  const port=4782;const {server}=createLab({port});server.listen(port,'127.0.0.1',()=>console.log('Private AI lab: http://127.0.0.1:'+port));
 }
