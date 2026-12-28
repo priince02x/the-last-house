@@ -16,7 +16,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <head>
         <link rel="preload" href="/art/show.webp" as="image" />
-        <link rel="stylesheet" href="/game.css" />
+        <link rel="stylesheet" href="/game.css?v=8" />
       </head>
       <body style={{ background: '#12070b', margin: 0 }}>{children}</body>
     </html>
