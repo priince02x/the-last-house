@@ -20,6 +20,9 @@ try {
     '/house.mjs',
     '/art/show.webp',
     '/voice/host1.mp3',
+    '/voice/xhost10.mp3',
+    '/lips.js',
+    '/extras.js',
     '/lib/three.module.min.js',
   ]) {
     const r = await fetch(base + asset);
@@ -37,6 +40,14 @@ try {
   const started = await request(a, 'start', { seq: 0 });
   assert.equal(started.state.phase, 'play');
   assert.equal((await request(b, 'sync')).state.until, started.state.until);
+  await request(a, 'task', { value: 84 });
+  await request(a, 'seal', { target: 1, asked: 4 });
+  await request(a, 'seal', { target: 0, asked: 4 });
+  assert.equal((await request(b, 'sync')).state.people[1].bonus, 1);
+  assert.equal((await request(c, 'sync')).state.people[0].bonus, 0);
+  await request(b, 'talk', { target: 3, style: 'cover' });
+  assert.equal((await request(b, 'sync')).state.moves.length, 1);
+  assert.equal((await request(c, 'sync')).state.moves.length, 0);
   await request(a, 'msg', { target: 1, text: 'Pakka?' });
   assert.equal((await request(b, 'sync')).state.msgs[0].msg, 'Pakka?');
   assert.equal((await request(c, 'sync')).state.msgs.length, 0);
@@ -52,7 +63,7 @@ try {
   assert.equal((await open('hi')).code, room.code);
   assert.notEqual((await open('en')).code, room.code);
   console.log(
-    'Passed standalone server, 3 seats, host access, match clock, DM and signal isolation, DQ and language matching.',
+    'Passed standalone server, 3 seats, host access, match clock, bonus transfer, private pitches, DM and signal isolation, DQ and language matching.',
   );
 } finally {
   server.close();

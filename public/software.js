@@ -40,7 +40,8 @@ export function raster(canvas, scene, cam, floor, U, settings) {
     light,
     sky,
     quality,
-    perf = 0;
+    perf = 0,
+    racing = false;
   const fog = [27, 46, 55],
     sz = 512,
     noise = U.dirt.value.image.data,
@@ -51,9 +52,16 @@ export function raster(canvas, scene, cam, floor, U, settings) {
     shadows = [];
   function resize() {
     quality = settings.quality;
-    const area = [240000, 445000, 690000, 940000][
-      quality === 'auto' ? (perf > 0 ? 0 : 1) : Number(quality)
-    ];
+    const area =
+      quality === 'auto'
+        ? racing
+          ? perf
+            ? 148000
+            : 248000
+          : perf
+            ? 306000
+            : 445000
+        : [185000, 445000, 690000, 940000][Number(quality)];
     let ratio = innerWidth / innerHeight;
     W = Math.min(innerWidth, Math.round(Math.sqrt(area * ratio)));
     H = Math.round(W / ratio);
@@ -221,7 +229,8 @@ export function raster(canvas, scene, cam, floor, U, settings) {
       Math.abs(tmp.y) > ((rad - tmp.z) * hh) / F + rad
     )
       return;
-    const { colors, ns, pos, count, uv, tri, trans: P, clip } = meshData(g);
+    if (tmp.z < -0.3 && rad * F < -tmp.z * (racing ? 1.85 : 0.88)) return;
+    const { ns, pos, count, uv, tri, trans: P, clip } = meshData(g);
     const mat = o.material,
       shader = mat.isMeshStandardMaterial,
       paint = mat.map ? 1 : 0;
@@ -260,7 +269,7 @@ export function raster(canvas, scene, cam, floor, U, settings) {
       const X = 127 + (nx * R[0] + ny * R[4] + nz * R[8]) * 126,
         Y = 127 + (nx * R[1] + ny * R[5] + nz * R[9]) * 126,
         Z = 127 + (nx * R[2] + ny * R[6] + nz * R[10]) * 126;
-      const L = 126 / Math.max(1, Math.hypot(X - 127, Y - 127, Z - 127));
+      const L = 126 / Math.max(1, Math.sqrt((X - 127) ** 2 + (Y - 127) ** 2 + (Z - 127) ** 2));
       const N = shader
         ? (127 + (X - 127) * L) |
           0 |
@@ -363,12 +372,20 @@ export function raster(canvas, scene, cam, floor, U, settings) {
           const warm = 2.5 / (1.9 + (ax - 4.8) ** 2 + 0.45 * (Y - 2) ** 2 + (az - 5.3) ** 2);
           const cool = 1.2 / (1.55 + (ax - 7) ** 2 + (az - 1) ** 2);
           const oc = 0.61 + 0.39 * Math.min(1, Y * 3);
-          let k = (0.84 + 0.26 * raw) * oc;
-          if (N & 0x1000000) k = 1.14;
-          const fill = 0.51 + 0.13 * ny;
+          let k = (0.948 + 0.083 * raw) * oc;
+          if (N & 0x1000000) k = 1.05;
+          const fill = 0.5 + 0.16 * ny;
           r = (col & 255) * (fill + 1.09 * a + warm) * k;
           g = ((col >> 8) & 255) * (fill + 0.83 * a + warm * 0.19 + cool * 0.54) * k;
           b = ((col >> 16) & 255) * (fill + 0.79 * a + warm * 0.31 + cool + 0.08) * k;
+        }
+        if (roof) {
+          const point = roof.path[roof.index];
+          const glow = 1 / (1 + 1.4 * ((X - point[0]) ** 2 + (J - point[1]) ** 2 + Y * Y));
+          const hazard = roof.beam ? 1 / (1 + 15 * ((J - roof.beamZ) ** 2 + Y * Y)) : 0;
+          r = r * 0.54 + glow * 237 + hazard * 212;
+          g = g * 0.71 + glow * 168;
+          b = b * 1.24 + 19 + glow * 46;
         }
         const haze = 1 / (1 + 0.0013 * d * d);
         frame[i] = rgb(36 + (r - 36) * haze, 12 + (g - 12) * haze, 29 + (b - 29) * haze);
@@ -377,12 +394,15 @@ export function raster(canvas, scene, cam, floor, U, settings) {
   }
   function render(run, p, t) {
     const t0 = performance.now();
-    if (!W || quality !== settings.quality) resize();
+    if (!W || quality !== settings.quality || racing !== !!run.race) {
+      racing = !!run.race;
+      resize();
+    }
     stars.length = shadows.length = 0;
     zbuf.fill(0);
     scene.updateMatrixWorld(true);
     scene.traverseVisible(drawMesh);
-    shade(run.roof, t);
+    shade(run.race, t);
     ctx.putImageData(image, 0, 0);
     for (let sh of shadows) {
       tmp.setFromMatrixPosition(sh.matrixWorld).applyMatrix4(cam.matrixWorldInverse);
@@ -419,7 +439,7 @@ export function raster(canvas, scene, cam, floor, U, settings) {
       ctx.restore();
     }
     ctx.globalCompositeOperation = 'source-over';
-    if (settings.quality === 'auto' && !perf && performance.now() - t0 > 65 && ++slow > 14) {
+    if (settings.quality === 'auto' && !perf && performance.now() - t0 > 65 && ++slow > 3) {
       perf = 1;
       resize();
     }

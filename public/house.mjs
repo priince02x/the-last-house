@@ -10,8 +10,15 @@ export const marks = [
   [-3.32, -2.7],
   [0.15, 4.12],
 ];
-export const games = ['Memory lights', 'Spotlight', 'Find the crown'];
+export const games = ['Memory lights', 'Spotlight', 'Find the crown', 'Blackout'];
 export const modes = { 4: [64, 16, 10], 6: [171, 24, 15], 8: [123, 22, 15] };
+// Bots that finish before the 22-second cut earn their own seal.
+export function rivalTime(level, id) {
+  return 9.1 + ((level * 29 + id * 317) % 810) / 100;
+}
+export function sealScore(elapsed, penalty = 0) {
+  return Math.min(100, Math.max(65, Math.round(106 - elapsed * 1.64 - penalty)));
+}
 export function create(n = 4, who = 0, now = Date.now(), online = false) {
   const ran = () => Math.floor(Math.random() * 1e6);
   const ids = cast.map((_, i) => i).slice(0, n);
@@ -71,17 +78,23 @@ export function begin(s, now) {
   s.offers = [];
   s.evicted = -1;
   const final = active(s).length === 2;
-  s.task = final ? 1 : ((s.seed % 2) + s.round - 1) % 3;
+  s.task = final ? 1 : s.round % 4 === 1 ? 3 : ((s.seed % 3) + s.round - 2) % 3;
+  s.gifts = [];
+  s.moves = [];
   s.level = Math.floor(pick(s, 7, 8) * 999999);
   s.people.forEach((p) => {
     p.pos = marks[p.id];
+    p.bonus = 0;
+    p.spent = false;
+    p.talked = false;
     p.score = p.task = p.save = p.total = 0;
     p.done = false;
   });
   phase(s, final ? 'final' : 'play', now, final ? (s.n === 4 ? 36 : 130) : modes[s.n][0]);
   for (const p of active(s))
     if (!p.human) {
-      p.task = 30 + Math.floor(pick(s, p.id, 45) * 55);
+      p.task =
+        s.task === 3 ? sealScore(rivalTime(s.level, p.id)) : 30 + Math.floor(pick(s, p.id, 45) * 55);
       p.done = true;
     }
   if (!final) {
@@ -133,6 +146,12 @@ function closeTasks(s, now) {
     .sort((a, b) => b.task - a.task || pick(s, a.id, 11) - pick(s, b.id, 11))
     .map((p) => p.id);
   s.rank.forEach((id, k) => (s.people[id].score = Math.max(0, 3 - k)));
+  if (s.task === 3)
+    for (const p of players)
+      if (p.task >= 65 && !p.spent) {
+        p.spent = true;
+        p.bonus++;
+      }
   if (final) {
     s.proof.filter((f) => !s.people[f.to].human).forEach((f) => air(s, f));
   }
@@ -169,7 +188,7 @@ function resolve(s, now) {
       if (!saved) proof(s, o.from, o.to);
     }
   for (const [i, j] of Object.entries(s.ballots)) s.trust[j][+i] += 1;
-  for (const p of all) p.total = p.score + p.save;
+  for (const p of all) p.total = p.score + p.save + (p.bonus || 0);
   s.last = all
     .sort((a, b) => b.total - a.total || s.rank.indexOf(a.id) - s.rank.indexOf(b.id))
     .map((p) => p.id);
@@ -217,6 +236,8 @@ export function advance(s, now) {
   else if (s.phase === 'reveal') begin(s, now);
 }
 export function action(s, i, a, now = Date.now()) {
+  s.gifts ??= [];
+  s.moves ??= [];
   const p = s.people[i],
     j = Number(a.target),
     q = s.people[j];
@@ -244,7 +265,17 @@ export function action(s, i, a, now = Date.now()) {
         i: j,
         j: i,
         msg: '',
-        bot: Math.floor(pick(s, i, j, s.msgs.length) * 3),
+        bot: /trust|pakka|bharosa|deal|promise|पक्का|भरोसा/i.test(msg)
+          ? s.trust[j][i] < 0
+            ? 5
+            : 3
+          : /vote|save|bachao|बचा|वोट/i.test(msg)
+            ? s.trust[j][i] >= 1
+              ? 4
+              : 6
+            : /dhok|lie|jhoo|proof|expose|धोख/i.test(msg)
+              ? 7
+              : Math.floor(pick(s, i, j, s.msgs.length) * 3),
         time: now + 1,
         side: p.state,
       });
@@ -282,6 +313,47 @@ export function action(s, i, a, now = Date.now()) {
       if (!s.online && s.phase === 'final') advance(s, now);
     }
     if (s.phase === 'play') {
+      // Only the first choice counts. A transferred seal changes a bot's private ballot preferences.
+      if (
+        a.kind === 'seal' &&
+        s.task === 3 &&
+        p.done &&
+        p.task >= 65 &&
+        !p.spent &&
+        !p.locked &&
+        q?.state === 'in'
+      ) {
+        p.spent = true;
+        q.bonus++;
+        s.gifts.push({ from: i, to: j });
+        if (j !== i) s.trust[j][i] += 3.6;
+        else if (s.people[a.asked]?.state === 'in' && !s.people[a.asked].human)
+          s.trust[a.asked][i] -= 1.8;
+      }
+      if (
+        a.kind === 'talk' &&
+        q?.state === 'in' &&
+        !q.human &&
+        i !== j &&
+        !p.talked &&
+        !p.locked &&
+        ['cover', 'risk', 'bluff'].includes(a.style)
+      ) {
+        p.talked = true;
+        const ally = s.trust[j][i] >= 1;
+        const success =
+          a.style === 'cover'
+            ? s.trust[j][i] > -2
+            : a.style === 'risk'
+              ? ally || pick(s, i, j, 54) > 0.45
+              : !ally && pick(s, i, j, 26) > 0.53;
+        const weight = a.style === 'cover' ? 1.15 : a.style === 'risk' ? 2.7 : 4.2;
+        s.trust[j][i] += success ? weight : -weight * 0.7;
+        if (a.style === 'bluff' && !success) {
+          for (const t of active(s)) if (t.id !== i && t.id !== j) s.trust[t.id][i] -= 0.8;
+        }
+        s.moves.push({ from: i, to: j, style: a.style, success });
+      }
       if (a.kind === 'promise' && q) offer(s, p, j);
       if (a.kind === 'accept') {
         let o = s.offers.find((o) => o.from === j && o.to === i);
@@ -296,10 +368,12 @@ export function action(s, i, a, now = Date.now()) {
   }
 }
 export function view(s, i) {
-  const { trust, ballots, seed, ...data } = s;
+  const { trust, ballots, seed, moves, ...data } = s;
   return {
     ...data,
     you: i,
+    mood: s.people.map((p) => (p.human ? 0 : Math.round(Math.min(5, Math.max(-5, s.trust[p.id][i]))))),
+    moves: (moves || []).filter((a) => a.from === i || (a.style === 'bluff' && !a.success)),
     choice: ballots[i],
     people: s.people.map((p) =>
       p.id !== i && ['play', 'final'].includes(s.phase) ? { ...p, task: 0 } : p,

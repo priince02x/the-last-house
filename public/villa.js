@@ -19,8 +19,8 @@ export function makeVilla(canvas, options, brand) {
   scene.background = new T.Color(0x170e22);
   scene.fog = new T.FogExp2(0x2e101b, 0.033);
   const boxG = new T.BoxGeometry(),
-    sph = new T.SphereGeometry(1, 12, 10),
-    cyl = new T.CylinderGeometry(1, 1, 1, 20),
+    sph = new T.SphereGeometry(1, gl ? 18 : 9, gl ? 14 : 7),
+    cyl = new T.CylinderGeometry(1, 1, 1, gl ? 22 : 12),
     plane = new T.PlaneGeometry(),
     cache = new Map();
   const gold = 0xd0984b,
@@ -75,7 +75,7 @@ export function makeVilla(canvas, options, brand) {
     part(sph, c, x, y, z, w, h, b, yaw, rx, rz);
   const tube = (x, y, z, r, h, c) => part(cyl, c, x, y, z, r, h, r);
   const ring = (x, y, z, r, b, c, a = PI / 2) =>
-    part(new T.TorusGeometry(r, b, 6, 48), c, x, y, z, 1, 1, 1, 0, a);
+    part(new T.TorusGeometry(r, b, gl ? 6 : 4, gl ? 56 : r > 1.5 ? 42 : 20), c, x, y, z, 1, 1, 1, 0, a);
   function texture(w, h, fn) {
     let el = document.createElement('canvas');
     el.width = w;
@@ -261,8 +261,9 @@ export function makeVilla(canvas, options, brand) {
   const logoMap = tv.material.map;
   let lastBroadcast = '';
   function broadcast(s) {
-    const o = s.log.at(-1);
-    const key = o ? [o.from, o.to, o.round].join('/') : '';
+    const caught = s.moves?.findLast((m) => m.style === 'bluff' && !m.success);
+    const o = caught ? { ...caught, round: s.round } : s.log.at(-1);
+    const key = o ? [o.from, o.to, o.round, !!caught].join('/') : '';
     if (key === lastBroadcast) return;
     lastBroadcast = key;
     if (tv.material.map !== logoMap) tv.material.map.dispose();
@@ -280,9 +281,9 @@ export function makeVilla(canvas, options, brand) {
           c.fillText('ON RECORD   /   ROUND ' + o.round, 512, 78);
           c.font = 'bold 78px sans-serif';
           c.fillStyle = '#fff1c7';
-          c.fillText(cast[o.from] + ' broke a promise', 512, 171);
+          c.fillText(cast[o.from] + (caught ? ' got caught' : ' broke a promise'), 512, 171, 958);
           c.font = 'bold 60px sans-serif';
-          c.fillText('to ' + cast[o.to], 512, 247);
+          c.fillText((caught ? 'bluffing to ' : 'to ') + cast[o.to], 512, 247);
         });
   }
   panel(
@@ -377,7 +378,8 @@ export function makeVilla(canvas, options, brand) {
       for (let k of [-1, 1]) box((w / 2 + 0.045) * k, 0.486, 0, 0.18, 0.63, 0.98, velvet);
       shadow(0, 0, w + 1.74, 2.14);
     });
-    block(x, z, a ? 1.09 : n * 0.84 + 0.25, a ? n * 0.84 + 0.25 : 1.09);
+    const sideways = Math.abs(Math.sin(a)) > 0.5;
+    block(x, z, sideways ? 1.09 : n * 0.84 + 0.25, sideways ? n * 0.84 + 0.25 : 1.09);
   }
   sofa(0, -5.99, 7);
   sofa(-5.62, -1, 4, PI / 2);
@@ -461,7 +463,7 @@ export function makeVilla(canvas, options, brand) {
     const a = [],
       ix = [],
       uv = [],
-      steps = 16;
+      steps = gl ? 24 : 12;
     rows.forEach(([ht, w, dep, z = 0, x = 0], i) => {
       for (let u = 0; u <= steps; u++) {
         const ang = (u * 2 * PI) / steps,
@@ -488,7 +490,13 @@ export function makeVilla(canvas, options, brand) {
     const girl = i % 2,
       arms = [],
       legs = [];
-    let head, chest;
+    let head,
+      chest,
+      face,
+      rest,
+      mask,
+      knees = [],
+      elbows = [];
     const body = subgroup(...[marks[i][0], 0, marks[i][1], 0], () => {
       shadow(0, 0, 1.33, 0.84);
       ball(0, 0.895, 0, 0.2, 0.147, 0.148, pants);
@@ -496,20 +504,29 @@ export function makeVilla(canvas, options, brand) {
         legs.push(
           subgroup(s * 0.104, 0.89, 0, 0, () => {
             profile(pants, [
-              [-0.8, 0.061, 0.081, 0, s * 0.028],
-              [-0.74, 0.071, 0.074, 0, s * 0.028],
-              [-0.69, 0.062, 0.064, -0.004, s * 0.027],
-              [-0.67, 0.069, 0.079, -0.006, s * 0.026],
-              [-0.56, 0.08, 0.08, -0.008, s * 0.02],
-              [-0.43, 0.077, 0.082, 0.01, s * 0.01],
-              [-0.4, 0.091, 0.1, 0.025, s * 0.012],
-              [-0.35, 0.087, 0.097, 0.021, s * 0.01],
+              [-0.421, 0.075, 0.079, 0.01, s * 0.012],
+              [-0.36, 0.087, 0.092, 0.021, s * 0.01],
               [-0.3, 0.094, 0.104, 0.01, s * 0.006],
               [-0.12, 0.106, 0.129],
-              [0.03, 0.103, 0.128],
+              [0.025, 0.098, 0.118],
             ]);
-            ball(s * 0.03, -0.82, 0.049, 0.089, 0.071, 0.164, black);
-            box(s * 0.03, -0.872, 0.049, 0.155, 0.035, 0.262, 0x392e2e);
+            ball(s * 0.01, -0.405, 0.013, 0.084, 0.081, 0.088, pants);
+            const knee = subgroup(0, -0.405, 0.012, 0, () => {
+              subgroup(0, 0.405, -0.012, 0, () => {
+                profile(pants, [
+                  [-0.8, 0.061, 0.081, 0, s * 0.028],
+                  [-0.74, 0.071, 0.074, 0, s * 0.028],
+                  [-0.69, 0.062, 0.064, -0.004, s * 0.027],
+                  [-0.67, 0.069, 0.079, -0.006, s * 0.026],
+                  [-0.56, 0.08, 0.08, -0.008, s * 0.02],
+                  [-0.43, 0.077, 0.082, 0.01, s * 0.01],
+                  [-0.401, 0.083, 0.086, 0.012, s * 0.01],
+                ]);
+                ball(s * 0.03, -0.82, 0.049, 0.089, 0.071, 0.164, black);
+                box(s * 0.03, -0.872, 0.049, 0.155, 0.035, 0.262, 0x392e2e);
+              });
+            });
+            knees.push(knee);
           }),
         );
       }
@@ -532,7 +549,17 @@ export function makeVilla(canvas, options, brand) {
         tube(0, 0.534, 0, 0.065, 0.18, skin);
         if (i === 4) tube(0, 0.52, 0, 0.096, 0.1, coat);
         else {
-          ball(0, 0.411, 0.087, 0.065, 0.098, 0.064, [2, 6].includes(i) ? ivory : 0x231923);
+          const fabric = [2, 6].includes(i) ? 0x857874 : 0x231923;
+          profile(fabric, [
+            [0.285, 0.004, 0.006, 0.151],
+            [0.382, 0.061, 0.015, 0.149],
+            [0.441, 0.073, 0.033, 0.114],
+            [0.493, 0.054, 0.055, 0.074],
+          ]);
+          if (i === 2) {
+            box(0, 0.381, 0.163, 0.017, 0.139, 0.009, 0x191220);
+            box(0, 0.445, 0.156, 0.026, 0.031, 0.017, 0x241927, 0, 0.08, 0.78);
+          }
           for (let s of [-1, 1])
             box(s * 0.081, 0.39, 0.14, 0.05, 0.224, 0.02, coat, 0, -0.146, -s * 0.34);
         }
@@ -578,22 +605,28 @@ export function makeVilla(canvas, options, brand) {
                 [0.073, 0.046, 0.055, 0, -s * 0.014],
                 [0.08, 0.001, 0.001],
               ]);
-              if (bare)
-                profile(skin, [
-                  [-0.515, 0.043, 0.044, 0.114, 0.07 * s],
-                  [-0.465, 0.048, 0.052, 0.099, 0.068 * s],
-                  [-0.38, 0.059, 0.063, 0.073, 0.064 * s],
-                  [-0.303, 0.063, 0.062, 0.053, 0.064 * s],
-                  [-0.252, 0.061, 0.06, 0.056, 0.068 * s],
-                  [-0.185, 0.06, 0.064, 0.076, 0.071 * s],
-                ]);
+              const elbow = subgroup(0.07 * s, -0.225, 0.067, 0, () => {
+                subgroup(-0.07 * s, 0.225, -0.067, 0, () => {
+                  if (bare)
+                    profile(skin, [
+                      [-0.515, 0.043, 0.044, 0.114, 0.07 * s],
+                      [-0.465, 0.048, 0.052, 0.099, 0.068 * s],
+                      [-0.38, 0.059, 0.063, 0.073, 0.064 * s],
+                      [-0.303, 0.063, 0.062, 0.053, 0.064 * s],
+                      [-0.252, 0.061, 0.06, 0.056, 0.068 * s],
+                      [-0.185, 0.06, 0.064, 0.076, 0.071 * s],
+                    ]);
+
+                  ball(0.071 * s, -0.563, 0.12, 0.047, 0.089, 0.057, skin, 0, -0.18);
+                  for (let f = 0; f < 4; f++)
+                    ball(0.067 * s, -0.627, 0.098 + f * 0.02, 0.018, 0.047 - f * 0.002, 0.014, skin);
+                  ball(0.038 * s, -0.564, 0.165, 0.022, 0.05, 0.025, skin, 0, -0.41, -s * 0.4);
+                  if (s === -1) tube(0.071 * s, -0.476, 0.1, 0.065, 0.042, gold);
+                });
+              });
+              elbows.push(elbow);
               if (i === 0 || i === 2 || i === 5)
                 box(0.127 * s, -0.112, 0.036, 0.016, 0.066, 0.056, brass);
-              ball(0.071 * s, -0.563, 0.12, 0.047, 0.089, 0.057, skin, 0, -0.18);
-              for (let f = 0; f < 4; f++)
-                ball(0.067 * s, -0.627, 0.098 + f * 0.02, 0.018, 0.047 - f * 0.002, 0.014, skin);
-              ball(0.038 * s, -0.564, 0.165, 0.022, 0.05, 0.025, skin, 0, -0.41, -s * 0.4);
-              if (s === -1) tube(0.071 * s, -0.476, 0.1, 0.065, 0.042, gold);
             }),
           );
         }
@@ -603,7 +636,7 @@ export function makeVilla(canvas, options, brand) {
             ball(s * 0.102, -0.008, -0.006, 0.018, 0.034, 0.021, skin);
             if (girl) ball(s * 0.109, -0.041, 0.016, 0.012, 0.02, 0.013, gold);
           }
-          const g = new T.SphereGeometry(1, 36, 24, 0, PI),
+          const g = new T.SphereGeometry(1, gl ? 44 : 30, gl ? 38 : 26, 0, PI),
             a = g.attributes.position,
             b = g.attributes.uv,
             [x, y, u, v] = faces[i];
@@ -611,7 +644,15 @@ export function makeVilla(canvas, options, brand) {
             let X = a.getX(l),
               Y = a.getY(l),
               Z = a.getZ(l);
-            const bulge = 0.024 * Math.exp(-((X * 5) ** 2) - ((Y + 0.154) * 4) ** 2);
+            const brow = Math.exp(-((Math.abs(X) - 0.39) ** 2) / 0.088 - (Y - 0.15) ** 2 / 0.009),
+              cheek = Math.exp(-((Math.abs(X) - 0.49) ** 2) / 0.067 - (Y + 0.16) ** 2 / 0.033),
+              socket = Math.exp(-((Math.abs(X) - 0.38) ** 2) / 0.04 - (Y - 0.032) ** 2 / 0.008);
+            const bulge =
+              0.023 * Math.exp(-((X * 5) ** 2) - ((Y + 0.154) * 4) ** 2) +
+              0.005 * brow +
+              0.008 * cheek -
+              0.004 * socket +
+              0.0085 * Math.exp(-X * X * 7 - (Y + 0.41) ** 2 * 59);
             b.setXY(l, (x + X * u) / 1536, 1 - (y - Y * v) / 1024);
             a.setXYZ(
               l,
@@ -621,6 +662,17 @@ export function makeVilla(canvas, options, brand) {
             );
           }
           g.computeVertexNormals();
+          face = a;
+          rest = a.array.slice();
+          mask = new Float32Array(a.count);
+          for (let n = 0; n < a.count; n++) {
+            let x = a.getX(n),
+              y = a.getY(n);
+            mask[n] =
+              Math.exp(-((x / 0.055) ** 2)) *
+              clamp((-y - 0.033) / 0.044, 0, 1) *
+              clamp((y + 0.15) / 0.035, 0, 1);
+          }
           part(
             g,
             new T.MeshStandardMaterial({
@@ -637,16 +689,34 @@ export function makeVilla(canvas, options, brand) {
             1,
             1,
           );
-          ball(0, 0.114, -0.006, 0.104, 0.063, 0.105, hair);
+          ball(0, 0.109, -0.015, 0.106, 0.054, 0.109, hair);
+          // Layered locks, combed backward at the temples and tapered around the hairline.
+          for (let l = 0; l < 16; l += gl ? 1 : 2) {
+            let angle = l * 2.397,
+              rad = 0.078 * Math.sqrt((l + 0.5) / 16);
+            ball(
+              Math.cos(angle) * rad,
+              0.134 + 0.013 * Math.cos(l * 0.2),
+              -0.005 + rad * Math.sin(angle),
+              0.022,
+              0.024 + 0.009 * Math.sin(l * 2),
+              0.048,
+              l % 3 ? hair : 0x331c1a,
+              0.19 + 0.24 * Math.sin(l * 0.8),
+              -0.33,
+              0.23,
+            );
+          }
+
           if (i === 2 || i === 0)
             for (let k = 0; k < 12; k++)
               ball(
-                0.082 * Math.cos(k * 2.4),
-                0.121 + 0.019 * Math.sin(k * 4),
-                0.069 * Math.sin(k * 2.4),
-                0.04,
-                0.037,
-                0.041,
+                0.076 * Math.cos(k * 2.4),
+                0.115 + 0.011 * Math.sin(k * 4),
+                0.063 * Math.sin(k * 2.4),
+                0.028,
+                0.031,
+                0.039,
                 hair,
               );
           if (girl) {
@@ -656,10 +726,10 @@ export function makeVilla(canvas, options, brand) {
             } else
               for (let s of [-1, 1])
                 ball(
-                  s * 0.098,
+                  s * 0.102,
                   -0.056,
-                  0.002,
-                  0.048,
+                  -0.024,
+                  0.041,
                   i === 3 ? 0.23 : 0.132,
                   0.107,
                   hair,
@@ -673,9 +743,79 @@ export function makeVilla(canvas, options, brand) {
     });
     const h = [1.045, 0.965, 1, 0.975, 1.065, 0.945, 1.01, 0.991][i];
     body.scale.set(girl ? 0.937 : 1, h, 1);
-    return { body, head, chest, legs, arms, h };
+    return { body, head, chest, legs, arms, h, knees, elbows, face, rest, mask, jaw: 0, walk: 0 };
   }
   const actors = marks.map((_, i) => actor(i));
+  // Keep detailed hair, hands and accessories in portraits. Omit sub-pixel parts in wide shots.
+  for (const actor of actors) {
+    actor.details = [];
+    actor.body.traverse((o) => {
+      if (!o.isMesh || o.material.transparent || o.geometry.attributes.position === actor.face) return;
+      if (o.scale.x < 0.049 && o.scale.y < 0.095 && o.scale.z < 0.067) actor.details.push(o);
+    });
+  }
+  if (!gl)
+    staticSet.traverse((o) => {
+      o.updateMatrix();
+      o.matrixAutoUpdate = false;
+    });
+  // A physical challenge prop, with nested concentric brass rings and an enamel centre.
+  let wheel;
+  const seal = subgroup(0, 0, 0, 0, () => {
+    ring(0, 0.03, 0, 0.73, 0.034, '#ffe293');
+    ring(0, 0.04, 0, 0.57, 0.018, '#ffc75a');
+    for (let l = 0; l < 14; l++) {
+      let u = (l * PI) / 7;
+      box(0.65 * Math.sin(u), 0.05, 0.65 * Math.cos(u), 0.045, 0.05, 0.135, '#ffdb72', u);
+    }
+    wheel = subgroup(0, 1.18, 0, 0, () => {
+      const disk = tube(0, 0, 0, 0.305, 0.095, gold);
+      disk.rotation.x = PI / 2;
+      for (let sign of [-1, 1]) {
+        ring(0, 0, sign * 0.06, 0.27, 0.037, '#ffe391', 0);
+        ring(0, 0, sign * 0.061, 0.21, 0.014, brass, 0);
+        for (let n = -1; n < 2; n++)
+          box(
+            n * 0.081,
+            0.012,
+            0.071 * sign,
+            0.052,
+            n ? 0.18 : 0.26,
+            0.025,
+            '#fff1b0',
+            0,
+            0,
+            -n * 0.31,
+          );
+        box(0, -0.107, 0.071 * sign, 0.23, 0.03, 0.018, '#fff1b0');
+      }
+      glow(0, 0, 0, 2.35, 0xfeb137);
+    });
+    for (let l = 0; l < 8; l++) {
+      let a = (l * PI) / 4;
+      ball(
+        0.39 * Math.cos(a),
+        1.2 + 0.23 * Math.sin(a * 2.1),
+        0.395 * Math.sin(a),
+        0.021,
+        0.023,
+        0.021,
+        '#fff4b2',
+      );
+    }
+  });
+  const laser = subgroup(0, 0.225, 0, 0, () => {
+    box(0, 0, 0, 13, 0.035, 0.024, '#ff1245');
+    box(0, -0.202, 0, 13, 0.02, 0.112, '#f01b39');
+    for (let n = -6; n <= 6; n++) glow(n, 0, 0, 1.42, 0xff133b);
+  });
+  const beacon = new T.PointLight(0xffbf4e, 0, 5, 2);
+  scene.add(beacon);
+  const red = new T.PointLight(0xdd183e, 0, 9, 2);
+  scene.add(red);
+  const rimLight = new T.DirectionalLight(0xffd09a, 0.85);
+  rimLight.position.set(-3, 4, -6);
+  scene.add(rimLight);
   scene.add(new T.HemisphereLight(0xffe8de, 0x9d6262, 1.15));
   const key = new T.SpotLight(0xffe4b4, 285, 30, 1.02, 0.55, 1.7);
   key.position.set(2, 6.86, 3.75);
@@ -769,19 +909,45 @@ export function makeVilla(canvas, options, brand) {
       Math.abs(x) < 9.86 &&
       Math.abs(z) < 7.54 &&
       !blockers.some(([a, b, w, h]) => Math.abs(x - a) < w + 0.205 && Math.abs(z - b) < h + 0.205);
-    if (valid(p.x + dx, p.z)) p.x += dx;
-    if (valid(p.x, p.z + dz)) p.z += dz;
-    p.moving = f > 0.02;
-    if (f > 0.02) p.walk += step * 3.78;
+    const startX = p.x,
+      startZ = p.z,
+      steps = Math.max(1, Math.ceil(step / 0.2));
+    if (f > 0.02)
+      for (let n = 0; n < steps; n++) {
+        if (valid(p.x + dx / steps, p.z)) p.x += dx / steps;
+        if (valid(p.x, p.z + dz / steps)) p.z += dz / steps;
+      }
+    const travel = Math.hypot(p.x - startX, p.z - startZ);
+    p.moving = travel > 0.0001;
+    p.walk += travel * 3.78;
   }
-  function render(s, time, focus = -1, speaking = -1) {
+  function render(s, time, focus = -1, speaking = -1, race = null, voice = 0) {
+    seal.visible = !!race;
+    laser.visible = !!race?.beam;
+    if (race) {
+      let pos = race.path[race.index];
+      seal.position.set(pos[0], 0, pos[1]);
+      seal.rotation.y = time * 0.53;
+      wheel.rotation.y = time * 2.35;
+      wheel.position.y = 1.12 + 0.096 * Math.sin(time * 3.5);
+      beacon.position.set(pos[0], 1.25, pos[1]);
+      beacon.intensity = 49;
+      laser.position.z = race.beamZ ?? 0;
+      red.position.set(0, 0.36, race.beamZ ?? 0);
+      red.intensity = race.beam ? 48 : 0;
+    } else {
+      beacon.intensity = red.intensity = 0;
+    }
+    key.intensity = race ? 123 : 248;
+    rimLight.intensity = race ? 1.56 : 0.8;
+    rimLight.color.setHex(race ? 0x4ba3ff : 0xffd09a);
+    if (gl) gl.toneMappingExposure = race ? 1.02 : 1.18;
     if (quality !== options.quality) resize();
     broadcast(s);
-    const dt = clamp(time - lastTime, 0, 0.15);
+    const dt = clamp(time - lastTime, 0, 0.25);
     lastTime = time;
     const ease = 1 - Math.exp(-dt * 6);
-    p.jt -= dt;
-    p.jump = Math.max(0, 4.9 * p.jt * (0.69 - p.jt));
+
     const bob = options.motion ? 0 : Math.sin(p.walk * 2) * 0.023;
     for (let id = 0; id < actors.length; id++) {
       const a = actors[id],
@@ -789,16 +955,17 @@ export function makeVilla(canvas, options, brand) {
         own = p.id === id;
       a.body.visible = !!r && (r.state === 'in' || id === focus) && (!own || p.third || focus === id);
       if (!a.body.visible) continue;
-      const target = own ? [p.x, p.z] : r.pos;
+      const racing = race?.j === id && race.opponent;
+      const target = own ? [p.x, p.z] : racing || r.pos;
       const drift =
-        !r.human && !options.motion && focus !== id
+        !r.human && !options.motion && !racing && focus !== id
           ? Math.max(-1, Math.min(1, Math.sin(time * 0.225 + id * 7.14) * 3.8))
           : 0;
       const offx = drift * (id === 4 || id === 5 ? 0.34 : 0.86);
       const dx = target[0] + offx - a.body.position.x,
         dz = target[1] + (id % 2 ? 0.47 : -0.55) * drift - a.body.position.z;
       let dist = d(dx, dz),
-        walk = own ? p.moving : dist > 0.21;
+        walk = own ? p.moving : dist > (racing ? 0.071 : 0.21);
       const ang = own
         ? p.yaw + PI
         : walk
@@ -811,30 +978,60 @@ export function makeVilla(canvas, options, brand) {
       a.body.position.x += dx * (own ? 1 : ease);
       a.body.position.z += dz * (own ? 1 : ease);
       a.body.position.y = own ? p.jump : 0;
+      const detailed =
+        focus === id ||
+        (!race && Math.hypot(p.x - a.body.position.x, p.z - a.body.position.z) < (gl ? 4 : 1.7));
+      if (detailed !== a.shown) {
+        a.shown = detailed;
+        for (const o of a.details) o.visible = detailed;
+      }
       a.chest.scale.y = 1 + Math.sin(2.41 * time + id) * 0.012;
       const swing = walk ? Math.sin(own ? p.walk : time * 7) * 0.51 : Math.sin(2 * time + id) * 0.021;
-      a.legs.forEach((m, k) => (m.rotation.x = (k ? 1 : -1) * swing));
+      const step = own ? p.walk : time * (racing ? 8 : 7);
+      a.legs.forEach((m, k) => {
+        const phase = step + PI * k,
+          bend = walk ? Math.max(0, Math.sin(phase + 1.25)) * 0.75 : 0;
+        m.rotation.x = (k ? 1 : -1) * swing - bend * 0.19;
+        a.knees[k].rotation.x = bend;
+        a.elbows[k].rotation.x =
+          id % 6 === 0 ? -(walk ? 0.49 : 0.1) - (id === speaking && k ? 0.42 : 0) : 0;
+      });
+      a.chest.rotation.z = walk ? 0.027 * Math.cos(step) : 0.009 * Math.sin(time * 1.39 + id);
+      a.chest.rotation.y = walk ? -0.105 * Math.sin(step) : 0.025 * Math.cos(time * 0.94 + id);
+      a.chest.rotation.x = walk ? 0.085 : 0;
+      a.chest.position.y = 0.91 + (walk ? 0.021 * Math.abs(Math.cos(step)) : 0);
+      if (a.jaw > 0.002 || id === speaking) {
+        a.jaw += ((id === speaking ? voice : 0) - a.jaw) * (1 - Math.exp(-dt * 21));
+        for (let n = 0; n < a.face.count; n++) {
+          let v = a.mask[n] * a.jaw;
+          a.face.array[n * 3 + 1] = a.rest[n * 3 + 1] - 0.009 * v;
+          a.face.array[n * 3 + 2] = a.rest[n * 3 + 2] + 0.002 * v;
+        }
+        a.face.needsUpdate = true;
+      }
       a.arms.forEach(
         (m, k) =>
           (m.rotation.x =
             (k ? -1 : 1) * swing -
             0.06 -
-            (id === speaking && k ? 0.83 + 0.23 * Math.cos(7 * time) : 0)),
+            (id === speaking && k ? 0.41 + 0.17 * Math.cos(5 * time) : 0)),
       );
       a.head.rotation.y = 0.066 * Math.sin(time * 1.57 + id);
       a.head.rotation.x =
         0.036 * Math.cos(2 * time + id) + (id === speaking ? 0.07 * Math.sin(time * 11) : 0);
     }
     let pull = p.third ? 2.35 : 0;
-    let cx = clamp(p.x + Math.sin(p.yaw) * pull, -10, 10),
-      cz = clamp(p.z + Math.cos(p.yaw) * pull, -7.94, 7.94);
+    const shoulder = race && p.third ? 0.56 : 0;
+    let cx = clamp(p.x + Math.sin(p.yaw) * pull + shoulder * Math.cos(p.yaw), -10, 10),
+      cz = clamp(p.z + Math.cos(p.yaw) * pull - shoulder * Math.sin(p.yaw), -7.94, 7.94);
     cam.position.set(cx, p.height + p.jump + bob + pull * 0.28, cz);
     cam.rotation.set(p.pitch - pull * 0.118, p.yaw, 0, 'YXZ');
     if (focus >= 0 && actors[focus]) {
       const a = actors[focus],
         b = a.body.position,
         yaw = a.body.rotation.y;
-      const dist = innerWidth < 650 ? 0.9 : 1.015;
+      const dist =
+        (innerWidth < 650 ? 0.74 : 0.93) + (options.motion ? 0 : 0.018 * Math.sin(time * 1.3));
       cam.position.set(b.x + Math.sin(yaw) * dist, a.h * 1.56, b.z + Math.cos(yaw) * dist);
       cam.lookAt(b.x, a.h * (innerWidth < innerHeight ? 1.14 : 1.485), b.z);
       if (innerWidth >= innerHeight) cam.rotateY(-0.245);
@@ -845,7 +1042,7 @@ export function makeVilla(canvas, options, brand) {
         b = a.body.position;
       if (i !== focus && d(cam.position.x - b.x, cam.position.z - b.z) < 0.44) a.body.visible = false;
     }
-    if (cpu) cpu.render({}, p, time);
+    if (cpu) cpu.render({ race, portrait: focus >= 0 }, p, time);
     else gl.render(scene, cam);
   }
   function pickActor(x, y) {

@@ -1631,3 +1631,379 @@ body:has(.convo, .tutorial, .fight) #toast {
     height: 100%;
   }
 }
+
+/* Live challenge */
+.blackout #hud :is(.labels, .topclock, .aim, .sidebuttons, .helpKeys, #actions, #prompt, #zone) {
+  display: none;
+}
+.blackout #wash {
+  background:
+    radial-gradient(ellipse at 50% 44%, transparent 40%, #08123270 73%, #00020ed9),
+    linear-gradient(transparent 73%, #00081697);
+  transition: box-shadow 0.16s;
+}
+.blackout.shocked #wash {
+  box-shadow: inset 0 0 18vh #ec0b30c4;
+}
+#stunt {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: Inter, sans-serif;
+}
+#racetitle,
+#hurdle {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  color: white;
+  background: linear-gradient(120deg, #041126ee, #1f0f1ef2);
+  box-shadow: 0 10px 40px #03060f61;
+  border: 1px solid #dbbe805e;
+}
+#racetitle {
+  top: 2.7%;
+  padding: 9px 24px;
+  width: min(278px, 48vw);
+  border-radius: 4px 4px 18px 18px;
+  border-top: 3px solid var(--g);
+  line-height: 1.12;
+}
+#racetitle b {
+  font: 700 1.65rem BC;
+  letter-spacing: 0.08em;
+  color: var(--g);
+}
+#seconds {
+  font: 500 1.4rem Mono;
+  float: right;
+}
+#meters {
+  display: flex;
+  gap: 5px;
+  margin: 6px 0;
+}
+#meters i {
+  flex: 1;
+  height: 4px;
+  background: #586078;
+  transform: skewX(-25deg);
+}
+#meters .mine {
+  background: var(--g);
+  box-shadow: 0 0 10px #f3b259;
+}
+#versus {
+  font: 500 0.8rem Mono;
+  white-space: pre;
+  letter-spacing: 0.035em;
+}
+#goArrow,
+.jumpkey {
+  position: absolute;
+  right: 4vw;
+  bottom: 6vh;
+  min-width: 104px;
+  box-shadow: 0 12px 45px #060a29aa;
+  border-radius: 60px;
+}
+#goArrow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: clamp(104px, 9vw, 136px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(at 52% 30%, #fff2c5, #ffc965 78%);
+  border: 2px solid #fff6cb;
+  color: #261414;
+  outline: 2px solid #f7c8729e;
+  outline-offset: 5px;
+}
+#goArrow:active {
+  scale: 0.95;
+}
+#goArrow svg {
+  fill: #311c0e;
+  width: 34%;
+  height: auto;
+}
+#goArrow strong {
+  font: 700 1.25rem BC;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+#goArrow small {
+  font: 0.8rem Mono;
+}
+.jumpkey {
+  bottom: calc(8vh + clamp(104px, 9vw, 136px));
+  width: clamp(104px, 9vw, 136px);
+  padding: 10px;
+  background: #08122bdd;
+  letter-spacing: 0.06em;
+  font: 700 1.1rem BC;
+}
+#hurdle {
+  bottom: 13.8%;
+  min-width: 145px;
+  max-width: 53%;
+  padding: 10px 23px;
+  border-radius: 6px;
+  font: 700 1.24rem BC;
+  letter-spacing: 0.02em;
+}
+#hurdle.alarm {
+  color: white;
+  background: #c30d27;
+  border-color: #ff8991;
+}
+.blackout #caption {
+  bottom: 4%;
+  max-width: 54%;
+}
+.raceResult {
+  color: var(--g);
+  font: 500 0.96rem Mono;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.introfoe {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+  margin: 14px 0;
+}
+.introfoe .photo {
+  width: 88px;
+  border-radius: 5px;
+}
+.introfoe strong {
+  font: 700 1.55rem BC;
+  text-transform: uppercase;
+}
+.introfoe small {
+  display: block;
+  color: var(--g);
+  font-size: 0.82rem;
+}
+.introfoe b {
+  margin-left: auto;
+  color: var(--g);
+  font: 700 2.4rem BC;
+}
+.hotkeys {
+  font-size: 0.83rem;
+  color: #e4dbd0;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.hotkeys b {
+  border: 1px solid #f1dea566;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: #ffc27816;
+  color: var(--g);
+  font: 500 0.83rem Mono;
+}
+.attitude {
+  color: #eadcce;
+  font-size: 0.89rem;
+  margin: 16px 0;
+}
+.attitude b {
+  float: right;
+  color: var(--g);
+}
+.attitude div {
+  margin-top: 8px;
+  height: 5px;
+  background: #ffffff21;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.attitude i {
+  height: 100%;
+  display: block;
+  background: linear-gradient(90deg, #ea4c4f, #ffc676, #faeaac);
+}
+.convo .options.pitch {
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+.pitch button {
+  display: block;
+  text-align: left;
+  line-height: 1.3;
+  padding: 13px 15px;
+}
+.pitch button small {
+  display: block;
+  font-weight: 500;
+  color: #f8cd94;
+  margin-top: 5px;
+}
+.pitch button:hover small {
+  color: inherit;
+}
+.convo .line {
+  font-size: 1.13rem;
+  line-height: 1.48;
+}
+.newsline {
+  color: #ffc2c6;
+  font-weight: 700;
+}
+#cut {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 45%, #691527ee, #120710fc 70%);
+  text-align: center;
+}
+.cutInner {
+  width: min(92vw, 760px);
+}
+#cut .eyebrow {
+  color: var(--g);
+  justify-content: center;
+  letter-spacing: 0.23em;
+}
+#cut h2 {
+  font: 700 clamp(2.35rem, 6vw, 5.4rem)/1 BC;
+  text-transform: uppercase;
+  margin: 2vh 0 4vh;
+}
+.lastPair {
+  display: flex;
+  gap: 4%;
+  justify-content: center;
+  align-items: center;
+}
+.lastPair > div {
+  width: min(42%, 47vh);
+  border: 1px solid var(--line);
+  background: #13060d;
+  box-shadow: var(--shadow);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.lastPair b,
+.lastPair > span {
+  font: 700 clamp(1.4rem, 3.1vw, 2.8rem) BC;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  display: block;
+  padding: 0.6rem 0;
+}
+.lastPair > span {
+  color: var(--g);
+}
+.cutline {
+  height: 4px;
+  box-shadow: 0 0 18px #fc294c;
+  background: #ff2648;
+  margin: 4vh auto;
+  width: 90%;
+  animation: countdown 3.9s linear forwards;
+}
+@keyframes countdown {
+  to {
+    width: 0;
+  }
+}
+@media (max-width: 770px), (pointer: coarse) {
+  .blackout .playerHUD,
+  .blackout .hleft {
+    display: none;
+  }
+  #racetitle {
+    left: 4%;
+    transform: none;
+    width: min(46vw, 235px);
+    padding: 7px 10px;
+    text-align: left;
+  }
+  #racetitle b {
+    font-size: 1.22rem;
+  }
+  #seconds {
+    font-size: 1.16rem;
+  }
+  #versus {
+    font-size: 0.69rem;
+    white-space: normal;
+  }
+  #goArrow,
+  .jumpkey {
+    right: 6vw;
+    width: 90px;
+    min-width: 90px;
+  }
+  .jumpkey {
+    bottom: calc(9vh + 90px);
+  }
+  #hurdle {
+    bottom: 29%;
+    max-width: 70%;
+    width: max-content;
+    font-size: 1rem;
+    padding: 7px 12px;
+  }
+  .blackout #caption {
+    bottom: auto;
+    top: 17%;
+    max-width: 88%;
+    font-size: 0.93rem;
+  }
+  #goArrow svg {
+    width: 40%;
+  }
+  .introfoe {
+    margin: 8px 0;
+    padding: 7px 0;
+  }
+  .introfoe .photo {
+    width: 67px;
+  }
+  .hotkeys {
+    display: none;
+  }
+}
+@media (max-height: 510px) {
+  #goArrow,
+  .jumpkey {
+    width: 82px;
+    min-width: 82px;
+    padding: 6px;
+  }
+  .jumpkey {
+    bottom: calc(10vh + 80px);
+  }
+  #hurdle {
+    bottom: 16%;
+    padding: 6px 12px;
+  }
+  .blackout #caption {
+    top: auto;
+    bottom: 1%;
+    max-width: 54%;
+    font-size: 0.88rem;
+  }
+  #cut h2 {
+    font-size: 2rem;
+  }
+  .lastPair b {
+    padding: 2px;
+  }
+}

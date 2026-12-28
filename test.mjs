@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict';
-import { create, active, begin, tick, action, view, advance } from './lib/house.mjs';
+import {
+  create,
+  active,
+  begin,
+  tick,
+  action,
+  view,
+  advance,
+  rivalTime,
+  sealScore,
+} from './lib/house.mjs';
 import { readFileSync, statSync } from 'node:fs';
 import { lines } from './public/cues.js';
 assert.deepEqual(readFileSync('lib/house.mjs'), readFileSync('public/house.mjs'));
@@ -11,6 +21,67 @@ for (let [k, text] of Object.entries(lines)) {
   }
 }
 assert.equal(voices, 60);
+import { takes } from './public/extras.js';
+import { syncMap } from './public/lips.js';
+for (const [k, clips] of Object.entries(takes)) {
+  for (const [i, line] of clips.entries()) {
+    const name = 'x' + k + i;
+    assert(line.trim() && statSync('public/voice/' + name + '.mp3').size > 2000);
+    assert.match(syncMap[name], /^[0-9]+$/);
+    voices++;
+  }
+}
+assert.equal(voices, 123);
+for (const name of ['off', 'coin', 'crowd', 'beat'])
+  assert(statSync('public/voice/' + name + '.mp3').size > 1200);
+for (const keep of [0, 1]) {
+  const game = create(6, 0, 0, true);
+  game.people[2].human = true;
+  begin(game, 0);
+  const submit = (id, kind, more = {}) => action(game, id, { seq: game.seq, kind, ...more }, 1000);
+  assert.equal(game.task, 3);
+  game.people[1].task = 52;
+  submit(0, 'seal', { target: keep });
+  submit(2, 'task', { value: 64 });
+  submit(2, 'seal', { target: 1 });
+  assert.equal(game.gifts.length, 0);
+  submit(0, 'task', { value: 65 });
+  submit(0, 'seal', { target: keep, asked: 1 });
+  submit(0, 'seal', { target: 0, asked: 1 });
+  assert.equal(game.people[keep].bonus, 1);
+  assert.equal(game.gifts.length, 1);
+  assert.equal(game.people[1 - keep].bonus, 0);
+  assert.equal(view(game, 0).mood[1], keep === 1 ? 4 : -2);
+  assert.equal(view(game, 2).mood[1], 0);
+  submit(0, 'talk', { target: 2, style: 'risk' });
+  assert(!game.people[0].talked);
+  submit(0, 'talk', { target: 1, style: keep ? 'bluff' : 'cover' });
+  submit(0, 'talk', { target: 3, style: 'risk' });
+  assert.equal(game.moves.length, 1);
+  assert.equal(view(game, 2).moves.length, keep);
+  assert.equal(view(game, 0).moves.length, 1);
+  advance(game, 2000);
+  advance(game, 3000);
+  const player = game.people[keep];
+  assert.equal(player.total, player.score + player.save + 1);
+  advance(game, 4000);
+  assert(
+    !game.people[0].talked && !game.people[0].spent && game.gifts.length === 0 && player.bonus === 0,
+  );
+}
+
+for (const s0 of [4, 6, 8]) {
+  const match = create(s0, 0, 0, false);
+  begin(match, 0);
+  for (const q of match.people.slice(1)) {
+    const time = rivalTime(match.level, q.id);
+    assert(time >= 9 && time < 18);
+    assert.equal(q.task, sealScore(time));
+  }
+}
+assert.equal(sealScore(3), 100);
+assert.equal(sealScore(11) - sealScore(11, 7), 7);
+assert.equal(sealScore(22, 21), 65);
 let runs = 0;
 for (const n of [4, 6, 8]) {
   for (let run = 0; run < 350; run++) {

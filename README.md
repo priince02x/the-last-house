@@ -22,9 +22,15 @@ Open the link on a desktop browser. No account, download or purchase is required
 
 Choose **Play with friends** to start a room or enter a code. Share the invite before starting. Unfilled seats become bots. **Play online** looks for an open room in the selected language and size, then starts after 25 seconds or when full. Refresh the same tab and use Resume to return to an active room.
 
+## Blackout
+
+In the first round you have 22 seconds to grab three gold seals inside the villa. On desktop, run using WASD and Shift, or press E once for each seal. Tap the gold arrow for the same assistance on a touchscreen. Jump over the red sweep with Space or the jump button. A hit costs seven challenge points before the completion floor. Finishing all three seals guarantees a score of at least 65 and unlocks one extra strength point. Keep it or give it to another contestant. A bot will remember your choice when voting. The route and the featured rival vary between episodes. In a full room the race is against the clock. Each human runs their own timed challenge.
+
+Select a bot for a private talk once per round. Hear them out, offer to make the final together or try a bluff. A failed bluff is revealed to the house. The visible trust meter reflects how that bot feels about you. Secret ballots remain private. In guided solo, Practice lets you rehearse a broken promise before the first challenge.
+
 ## How to win
 
-1. Place in the top three to earn 3, 2 or 1 strength points. Challenges include Memory Lights, Spotlight and Find the Crown.
+1. Place in the top three to earn 3, 2 or 1 strength points. Challenges include Blackout, Memory Lights, Spotlight and Find the Crown.
 2. You have one **Pakka?** offer per match. Promise to save another contestant. If they accept and you break your word, only they get proof. They can broadcast it now or hold it for the jury. The screen reveals the broken promise, keeping messages and the actual save choice private.
 3. Each secret save vote adds one point. The lowest total leaves. Higher task rank breaks ties. Evicted contestants form the jury. Starting a fight disqualifies the aggressor and costs their jury vote.
 4. Each juror casts one vote. Winning the last challenge adds one vote and breaks ties. Select Play again for a fresh episode.
@@ -35,6 +41,7 @@ Choose **Play with friends** to start a room or enter a code. Share the invite b
 | --- | --- |
 | Move and look | WASD, mouse drag or touch stick and swipe |
 | Run, jump | Shift, Space |
+| Go to the next seal in Blackout | E or gold arrow |
 | Switch camera | V |
 | Talk | Click a contestant or name, E, or the housemate list |
 | Chat | Private message for a selected player, T for group chat |
@@ -55,7 +62,7 @@ Open [localhost](http://127.0.0.1:8080/). No dependency installation or service 
 - **public/** contains the client, villa, animation, renderer, audio, fonts and game assets. The renderer selects WebGL2 or a CPU triangle rasterizer. Lower the graphics quality for slower hardware.
 - **lib/house.mjs** contains the shared rules. Keep **public/house.mjs** in sync. The tests check the two files match.
 - **app/** and **db/** contain the hosted page, worker endpoint and room schema. **drizzle/** contains the SQLite migration. The standalone **rooms.mjs** is the JavaScript equivalent of the hosted handler with the database passed in. **server.mjs** provides the local HTTP and SQLite adapters.
-- **test.mjs** covers 1,050 match simulations, scoring, jury, proof, chat filtering and clip presence. **test-rooms.mjs** exercises the HTTP server with independent seats and verifies host permissions, direct messages, signal delivery and language matching.
+- **test.mjs** covers 1,050 match simulations, scoring, jury, proof, chat filtering, seal transfers, exposed bluffs and the 123 dialogue clips. **test-rooms.mjs** exercises the HTTP server with independent seats and verifies host permissions, private pitches, bonus transfers, direct messages, signal delivery and language matching.
 
 ## Privacy and limits
 
@@ -63,7 +70,7 @@ Use fictional cast names. Never share personal details in chat. The room service
 
 Microphone access is optional and off by default. Both players must opt in. Direct WebRTC audio uses a public STUN service and can expose connection details to peers. The game does not record audio. There is no TURN relay. Some networks block direct calls. Use text when needed.
 
-This is a playable prototype for casual sessions. Challenge scores come from the client. It has no competitive anti-cheat or professional moderation system. The 3D cast uses animated meshes with portrait textures. Four synthetic cast voices are shared across eight fictional characters, plus a separate host voice.
+This is a playable prototype for casual sessions. Challenge scores come from the client. It has no competitive anti-cheat or professional moderation system. The cast uses articulated 3D meshes with portrait textures and jaw motion driven by the volume envelope of each line. Four synthetic cast voices are shared across eight fictional characters, plus a separate host voice.
 
 ## Credits
 

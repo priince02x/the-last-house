@@ -1,4 +1,6 @@
+import { syncMap } from './lips.js';
 import { lines } from './cues.js';
+import { takes } from './extras.js';
 export function soundtrack(opts, caption) {
   const bg = new Audio('/voice/theme.mp3');
   bg.loop = true;
@@ -7,7 +9,17 @@ export function soundtrack(opts, caption) {
     playing,
     who = -1,
     handle;
+  let speech = '',
+    fxTrack;
+  function hit(name) {
+    if (opts.mute) return;
+    fxTrack?.pause();
+    fxTrack = new Audio('/voice/' + name + '.mp3');
+    fxTrack.volume = name === 'crowd' ? 0.3 : name === 'off' ? 0.37 : 0.5;
+    fxTrack.play().catch(() => {});
+  }
   function sync() {
+    if (fxTrack && opts.mute) fxTrack.pause();
     bg.volume = opts.mute ? 0 : opts.music * (playing ? 0.12 : 0.29);
     if (playing) playing.volume = opts.mute ? 0 : 0.95;
   }
@@ -52,12 +64,16 @@ export function soundtrack(opts, caption) {
     start();
     const k = i < 0 ? 'host' : ['veer', 'tara', 'kabir', 'isha'][i % 4];
     const group = { hi: 0, en: 1, mix: 2 }[opts.lang];
-    const idx = group * (i < 0 ? 8 : 3) + n;
-    const sub = opts.subs === 'same' ? idx : { hi: 0, en: 1, mix: 2 }[opts.subs] * (i < 0 ? 8 : 3) + n;
-    caption(i, lines[k][sub]);
+    const extra = n >= (i < 0 ? 8 : 3);
+    const count = extra ? (i < 0 ? 5 : 4) : i < 0 ? 8 : 3;
+    const line = n - (extra ? (i < 0 ? 8 : 3) : 0);
+    const idx = group * count + line;
+    const sub = opts.subs === 'same' ? idx : { hi: 0, en: 1, mix: 2 }[opts.subs] * count + line;
+    caption(i, (extra ? takes : lines)[k][sub]);
     who = i;
+    speech = syncMap[(extra ? 'x' : '') + k + idx] || '';
     if (!opts.mute) {
-      let a = (playing = new Audio('/voice/' + k + idx + '.mp3'));
+      let a = (playing = new Audio('/voice/' + (extra ? 'x' : '') + k + idx + '.mp3'));
       a.onended = () => {
         if (a === playing) {
           playing = null;
@@ -72,14 +88,18 @@ export function soundtrack(opts, caption) {
   }
   return {
     start,
+    hit,
     sync,
     speak,
     stop: () => {
       stop();
       bg.pause();
+      fxTrack?.pause();
     },
     fx,
     speaking: () => who,
+    mouth: () =>
+      playing && who >= 0 ? Number(speech[Math.floor(playing.currentTime * 20)] || 0) / 9 : 0,
   };
 }
 // Direct browser-to-browser audio, offered only inside an active room after opt-in.

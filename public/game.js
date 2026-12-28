@@ -1,4 +1,15 @@
-import { cast, active, games, create, action, begin, tick, view } from './house.mjs';
+import {
+  cast,
+  active,
+  games,
+  create,
+  action,
+  begin,
+  tick,
+  view,
+  rivalTime,
+  sealScore,
+} from './house.mjs';
 import { soundtrack, roomAudio } from './audio.js';
 const $ = (s) => document.querySelector(s),
   $$ = (s) => [...document.querySelectorAll(s)];
@@ -217,6 +228,7 @@ function popup(k, content, wide = false, noClose = false) {
   layer.scrollTop = 0;
 }
 function close() {
+  if (race?.started && !online) race.last = performance.now();
   if (pauseAt && S) {
     const diff = Date.now() - pauseAt;
     S.until += diff;
@@ -276,6 +288,7 @@ async function resumeRoom() {
   }
 }
 function home() {
+  freshRound();
   requestID++;
   offset = 0;
   rtc.close();
@@ -303,7 +316,7 @@ function home() {
     icon('full', 'full', 'Fullscreen') +
     '</div></header><div class="menu">' +
     logo() +
-    '<p>Win their trust. Survive their vote.</p><div class="mainbuttons">' +
+    '<p>Race for power. Make a deal. Survive the vote.</p><div class="mainbuttons">' +
     primary('solo', 'Play solo', 'play') +
     b('friends', 'Play with friends', 'group', 'glass') +
     '</div>' +
@@ -326,7 +339,7 @@ function guide() {
   popup(
     'guide',
     title('Field guide', 'Survive the house') +
-      '<p>Reach the final two. Your former housemates and the last challenge decide who wins.</p>' +
+      '<p>Start in Blackout. Run through three gold seals in 22 seconds and jump over the red beam. Use the arrow or E to run towards the next seal. Keep your bonus or trade it for loyalty. Once per round, persuade a bot. A failed bluff goes public.</p><p>Reach the final two. Your former housemates and the last challenge decide who wins.</p>' +
       '<div class="steps">' +
       [
         ['Win a task', 'Top three earn 3, 2 and 1 strength. Everyone else starts at zero.'],
@@ -483,7 +496,7 @@ function choose() {
       (mode === 'solo'
         ? '<label class="check"><input id="lesson" type="checkbox" ' +
           (!store.get('played', false) ? 'checked' : '') +
-          '> Play the first-time tutorial</label>'
+          '> Guided start • controls and practice tips</label>'
         : '') +
       actionrow(
         mode === 'friends' ? b('join', 'Join with code', 'group') : '',
@@ -682,6 +695,7 @@ function refresh(s) {
     return;
   }
   if (change) {
+    freshRound();
     route = 'game';
     close();
     task = null;
@@ -693,18 +707,22 @@ function refresh(s) {
       freeze = 0;
       lastPos = [];
       renderHUD();
-      if (tut >= 0) lesson();
+      if (s.task === 3 && left() > 24 && self().state === 'in' && !self().done && scene) {
+        intro();
+      } else if (tut >= 0) lesson();
       else sound.speak(-1, s.round === 1 ? 0 : 1);
     } else {
       if (s.phase === 'vote') sound.speak(-1, 3);
       if (s.phase === 'jury') sound.speak(-1, 6);
-      if (s.phase === 'reveal') sound.speak(-1, s.people[s.evicted].state === 'dq' ? 5 : 4);
+      if (s.phase === 'reveal' && s.people[s.evicted].state === 'dq') sound.speak(-1, 5);
       if (s.phase === 'end') {
         rtc.close();
         forgetRoom();
         sound.speak(-1, 7);
       }
       renderStage();
+      if (s.phase === 'reveal' && s.people[s.evicted]?.state === 'out') showdown();
+      if (s.phase === 'end') sound.hit('crowd');
     }
   } else if (['play', 'final'].includes(s.phase)) {
     if (actionKey() !== oldKey) updateActions();
@@ -714,8 +732,35 @@ function refresh(s) {
     last?.people.filter((x) => x.locked).length !== s.people.filter((x) => x.locked).length
   )
     renderStage();
+  if (!change && s.phase === 'play') {
+    const bad = s.moves?.find(
+      (m) =>
+        m.style === 'bluff' &&
+        !m.success &&
+        m.from !== me &&
+        !last?.moves?.some((f) => f.from === m.from),
+    );
+    if (bad)
+      msg(
+        'ON AIR • ' +
+          cast[bad.to] +
+          L(' exposed ', ' ne ') +
+          cast[bad.from] +
+          L('’s bluff', ' ka jhooth pakda'),
+      );
+    const gift = s.gifts?.find(
+      (g) => g.to === me && g.from !== me && !last?.gifts?.some((v) => v.from === g.from),
+    );
+    if (gift) msg(cast[gift.from] + L(' gave you +1 strength!', ' ne tumhe +1 strength di!'));
+  }
   if (panel === 'chat') fillChat();
-  if (panel === 'convo' && last?.offers.map((o) => o.ok).join() != s.offers.map((o) => o.ok).join())
+  if (
+    !change &&
+    panel === 'convo' &&
+    $('.modal .options [data-a=chat]') &&
+    person >= 0 &&
+    last?.offers.map((o) => o.ok).join() != s.offers.map((o) => o.ok).join()
+  )
     convo(person, false);
   let m = s.msgs.at(-1);
   if (
@@ -784,6 +829,11 @@ function finishLesson() {
   S.start = Date.now();
   S.until = Date.now() + { 4: 64, 6: 171, 8: 123 }[number] * 1000;
   refresh(structuredClone(view(S, me)));
+  if (state.task === 3) {
+    intro();
+    race.guided = true;
+    return;
+  }
   sound.speak(-1, 1);
 }
 function renderHUD() {
@@ -835,6 +885,10 @@ function actionKey() {
     state.phase,
     self().done,
     self().locked,
+    self().spent,
+    self().bonus,
+    self().talked,
+    state.gifts?.length,
     state.offers.map((o) => o.ok).join(),
     state.proof.map((o) => o.public).join(),
     panel,
@@ -859,14 +913,19 @@ function updateActions() {
         ? 'Make a deal'
         : 'Win strength'
     : 'Jury lounge';
+  const collectible = state.task === 3 && self().done && !self().spent && self().task >= 65;
   $('#actions').innerHTML =
     proofButtons() +
+    (isIn && collectible ? primary('gift', 'Use +1', 'crown') : '') +
+    (isIn && self().done && !self().locked && !f && !self().talked && !collectible && pickRival() >= 0
+      ? b('politics', L('Private talk', 'Baat karo'), 'chat', 'glass', pickRival())
+      : '') +
     (isIn
       ? (offer && !f ? b('talk', cast[offer.from] + ' • Pakka?', 'chat', 'offer', offer.from) : '') +
         (!self().done
           ? primary('task', games[state.task], 'crown')
           : '<span class="score">Task ' + self().task + '/100</span>') +
-        (!f && !self().locked
+        (!f && !collectible && !self().locked
           ? b('ready', online ? 'Ready' : 'Vote now', 'ok', 'glass')
           : self().locked
             ? '<span class="score">Ready</span>'
@@ -875,6 +934,18 @@ function updateActions() {
         (!online ? primary('next', 'Skip ahead', 'play') : ''));
 }
 function publicProof() {
+  const decisions = (state.gifts || [])
+    .map((o) => cast[o.from] + (o.to === o.from ? ' kept +1' : ' gave +1 to ' + cast[o.to]))
+    .concat(
+      (state.moves || [])
+        .filter((m) => !m.success && m.style === 'bluff')
+        .map((m) => cast[m.to] + ' caught ' + cast[m.from] + ' bluffing'),
+    );
+  return (
+    (decisions.length ? '<div class="newsline">' + decisions.join(' · ') + '</div>' : '') + record()
+  );
+}
+function record() {
   return state.log.length
     ? '<div class="broadcast"><b>ON RECORD</b> ' +
         state.log
@@ -918,7 +989,7 @@ function renderStage() {
             '<b>' +
             cast[p.id] +
             '</b><small>' +
-            (jury ? 'FINALIST' : p.score + ' task pts') +
+            (jury ? 'FINALIST' : p.score + ' task pts' + (p.bonus ? '  +' + p.bonus + ' bonus' : '')) +
             '</small></button>',
         )
         .join('') +
@@ -933,7 +1004,7 @@ function renderStage() {
             : 'Your task rank #' +
               (state.rank.indexOf(me) + 1) +
               '  ·  ' +
-              self().score +
+              (self().score + (self().bonus || 0)) +
               ' strength. ' +
               state.offers
                 .filter((o) => o.from === me && o.ok)
@@ -962,7 +1033,7 @@ function renderStage() {
       '</div>' +
       (dq
         ? '<p>Physical aggression ends your run. No jury vote. Everyone else stays.</p>'
-        : '<div class="table"><div><b>Housemate</b><b>Task</b><b>Saves</b><b>Total</b></div>' +
+        : '<div class="table"><div><b>Housemate</b><b>Task +</b><b>Saves</b><b>Total</b></div>' +
           state.last
             .map((id) => {
               let p = state.people[id];
@@ -974,6 +1045,7 @@ function renderStage() {
                 (id === me ? ' • You' : '') +
                 '</span><span>' +
                 p.score +
+                (p.bonus ? ' + ' + p.bonus : '') +
                 '</span><span>' +
                 p.save +
                 '</span><b>' +
@@ -1098,7 +1170,7 @@ function convo(j, talk = true) {
   person = focus = j;
   const from = state.offers.find((o) => o.from === j && o.to === me),
     to = state.offers.find((o) => o.from === me && o.to === j);
-  const deal = self().state === 'in' && state.phase === 'play',
+  const deal = self().state === 'in' && state.phase === 'play' && !self().locked,
     off = blocked.has(j);
   popup(
     'convo',
@@ -1117,6 +1189,10 @@ function convo(j, talk = true) {
           '</p>'
         : '') +
       '<div class="options">' +
+      (deal && !q.human && !self().talked
+        ? b('politics', L('Persuade', 'Manao'), 'chat', 'offer', j)
+        : '') +
+      (!q.human ? mood(j) : '') +
       (!off ? primary('chat', 'Private message', 'chat', j) : '') +
       (deal && from && !from.ok ? b('accept', 'Accept Pakka', 'ok', 'offer', j) : '') +
       (deal && !self().used ? b('promise', 'Promise to save', 'crown', '', j) : '') +
@@ -1164,6 +1240,23 @@ function fillChat() {
   const bot = eng()
     ? ['I’ll see how this task goes.', 'My vote is still open.', 'We’ll talk after the challenge.']
     : ['Pehle task dekhte hain.', 'Vote abhi decide nahi kiya.', 'Challenge ke baad baat karte hain.'];
+  bot.push(
+    ...(eng()
+      ? [
+          'Make it official with Pakka.',
+          'You’ve backed me before. I’m listening.',
+          'You had your chance.',
+          'Give me a reason to save you.',
+          'Show it on the big screen, then.',
+        ]
+      : [
+          'Toh Pakka bhejo na.',
+          'Tumne meri help ki thi. Bolo.',
+          'Pehle bhi suna hai ye.',
+          'Kyun bachaoon? Ek wajah do.',
+          'Proof hai toh TV par dikhao.',
+        ]),
+  );
   el.innerHTML =
     rows
       .map(
@@ -1408,7 +1501,6 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (a === 'close' || a === 'done') {
-    let was = panel;
     close();
     if (route === 'home') home();
     return;
@@ -1484,7 +1576,35 @@ document.addEventListener('click', async (e) => {
     msg(cast[i] + ' muted for this episode');
     return;
   }
+  if (a === 'practice') {
+    focus = -1;
+    tut = 0;
+    return lesson();
+  }
+  if (a === 'lights') {
+    if (!online) {
+      tut = -1;
+      S.start = Date.now();
+      S.until = S.start + { 4: 64, 6: 171, 8: 123 }[number] * 1000;
+      refresh(structuredClone(view(S, me)));
+    }
+    return startStunt();
+  }
+  if (a === 'runTo') {
+    if (race) race.run = true;
+    return;
+  }
+  if (a === 'leap') return jump();
+  if (a === 'politics') return politics(i);
+  if (a === 'pitch') return pitch(v);
+  if (a === 'award') return award(i);
+  if (a === 'gift') return sealChoice();
+  if (a === 'skipCut') return revealNow();
   if (a === 'task') {
+    if (state.task === 3 && !self().done) {
+      if (!scene) return msg('Loading the villa…');
+      return intro();
+    }
     close();
     return openTask();
   }
@@ -1578,7 +1698,7 @@ for (let k of ['pointerup', 'pointercancel'])
       if ($('#stick i')) $('#stick i').style.transform = '';
     }
     if (look?.id === e.pointerId) {
-      if (k === 'pointerup' && look.travel < 7 && !panel && scene && !world.hidden) {
+      if (k === 'pointerup' && look.travel < 7 && !panel && !race?.started && scene && !world.hidden) {
         const j = scene.pickActor(e.clientX, e.clientY);
         if (j !== -1) convo(j);
         else if (p.z > 5 && Math.cos(p.yaw) < -0.5) credits();
@@ -1595,8 +1715,12 @@ window.addEventListener('blur', () => {
 window.addEventListener('resize', () => scene?.resize());
 const down = (k) => Number(keys.has(k));
 document.addEventListener('keydown', (e) => {
+  if ($('#cut')) {
+    if (e.key === 'Escape') revealNow();
+    return;
+  }
   if (e.key === 'Escape' && !e.repeat) {
-    if (tut >= 0) return;
+    if (tut >= 0 || (race && !race.started && panel === 'convo')) return;
     if (panel) {
       close();
       if (route === 'home') home();
@@ -1615,8 +1739,12 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
   keys.add(e.code);
   if (e.repeat) return;
+  if (race?.started && e.code === 'KeyE') {
+    race.run = true;
+    return;
+  }
   if (e.code === 'KeyV') camera();
-  if (e.code === 'KeyT') chat(-1);
+  if (e.code === 'KeyT' && !race?.started) chat(-1);
   if (e.code === 'Space') jump();
   if (e.code === 'KeyE') {
     if (nearest !== -1) convo(nearest);
@@ -1628,9 +1756,511 @@ document.addEventListener('keyup', (e) => keys.delete(e.code));
 let lastFrame = 0,
   lastDraw = 0,
   lastTick = 0;
+
+// Live stunt and private confession, driven by the same clock as the episode.
+let race = null,
+  dramatic = 0,
+  stuntCue = 0;
+function freshRound() {
+  $('#stunt')?.remove();
+  race = null;
+  document.body.classList.remove('blackout', 'shocked');
+  clearTimeout(stuntCue);
+  clearTimeout(dramatic);
+  document.querySelector('#cut')?.remove();
+  if (!panel) screen.inert = false;
+}
+function pickRival() {
+  let choices = active(state).filter((q) => q.id !== me && !q.human);
+  return choices.length ? choices[(state.level + me) % choices.length].id : -1;
+}
+function intro() {
+  if (state.task !== 3 || self().state !== 'in' || self().done || !scene) return;
+  const j = pickRival(),
+    seed = state.level,
+    dr = seed % 2 ? 1 : -1;
+  const way = [
+    [0, 0.82],
+    [4.15 * dr, -1.47],
+    [-4.23 * dr, seed % 3 === 0 ? -1.21 : 1.45],
+  ];
+  const at = state.people[j]?.pos || [0, 2.8];
+  race = {
+    seq: state.seq,
+    guided: tut >= 0,
+    path: way,
+    j,
+    at: [...at],
+    index: 0,
+    elapsed: 0,
+    started: false,
+    run: false,
+    rivalTime: j >= 0 ? rivalTime(state.level, j) : 22,
+    penalty: 0,
+    time: 22,
+  };
+  const urgent = L('Three gold seals. One bonus point.', 'Teen gold seals. Ek bonus point.');
+  if (j >= 0) focus = j;
+  popup(
+    'convo',
+    title('0' + state.round + '    /    ' + L('Secret mission', 'Secret mission'), 'Blackout') +
+      '<div class="introfoe">' +
+      (j >= 0
+        ? portrait(j) +
+          '<div><strong>' +
+          cast[j] +
+          '</strong><small>' +
+          L('Time to beat', 'Isse tez bhaago') +
+          ' • ' +
+          race.rivalTime.toFixed(1) +
+          's' +
+          '</small></div>'
+        : ic('crown')) +
+      '<b>22s</b></div>' +
+      '<p><b>' +
+      urgent +
+      '</b> ' +
+      L(
+        'Run through all three before the clock hits zero. Jump over the red sweep.',
+        'Time khatam hone se pehle teeno uthao. Laal beam ke upar se koodo.',
+      ) +
+      '</p>' +
+      '<div class="hotkeys"><b>E</b> Auto &nbsp; <b>WASD</b> Move &nbsp; <b>Space</b> Jump</div>' +
+      '<p class="muted">' +
+      L(
+        'E or the gold arrow takes you to one seal at a time. Finish fast for a higher rank. Give up your bonus to win an ally.',
+        'Har seal ke liye E ya gold arrow dabao. Jaldi karoge toh rank badhegi. Bonus rakhna hai ya kisi ko saath lena hai, tum socho.',
+      ) +
+      '</p>' +
+      actionrow(
+        tut >= 0 ? b('practice', L('Practice', 'Practice')) : '',
+        primary('lights', 'Start race', 'play'),
+      ),
+    false,
+    true,
+  );
+  sound.speak(j, j === -1 ? 8 : 6);
+}
+function startStunt() {
+  if (!race || race.started || !scene) return;
+  if (!p) p = scene.reset(me, online ? self().pos : undefined);
+  close();
+  race.started = true;
+  p.third = true;
+  if (!online) {
+    p.x = 0;
+    p.z = 5.24;
+  }
+  p.pitch = 0.012;
+  p.yaw = Math.atan2(p.x, p.z - 0.82);
+  document.body.classList.add('blackout');
+  let el = document.createElement('section');
+  el.id = 'stunt';
+  el.innerHTML =
+    '<div id="racetitle"><b>BLACKOUT</b><span id="seconds"></span><div id="meters"></div><small id="versus"></small></div>' +
+    '<button id="goArrow" data-a="runTo"><svg viewBox="0 0 32 32"><path d="M16 1 L28 29 16 23 4 29Z"/></svg><strong>Run</strong><small></small></button><div id="hurdle"></div><button data-a="leap" class="jumpkey">↑ &nbsp; JUMP</button>';
+  $('#hud').append(el);
+  sound.hit('off');
+  sound.speak(-1, 8);
+  const rider = race;
+  stuntCue = setTimeout(() => {
+    if (race === rider && race.started) sound.speak(-1, 9);
+  }, 3560);
+}
+function moveStunt(dt) {
+  if (!race?.started || !p || !scene) return;
+  const r = race;
+  if (panel) return;
+  const elapsed = (performance.now() - (r.last || performance.now())) / 1000;
+  r.elapsed += online ? elapsed : Math.min(0.33, elapsed);
+  r.last = performance.now();
+  let t = r.elapsed,
+    rem = r.time - t,
+    point = r.path[r.index],
+    j = r.j;
+  const playOnline = online && left() <= 1;
+  if (!point || rem <= 0 || playOnline) {
+    finishRace(false);
+    return;
+  }
+  let dx = point[0] - p.x,
+    dz = point[1] - p.z,
+    dist = Math.hypot(dx, dz);
+  const desired = Math.atan2(-dx, -dz);
+  const diff = Math.atan2(Math.sin(desired - p.yaw), Math.cos(desired - p.yaw));
+  const arrow = $('#goArrow');
+  arrow.querySelector('svg').style.transform = 'rotate(' + -diff + 'rad)';
+  arrow.querySelector('small').textContent = dist.toFixed(1) + ' m';
+  arrow.querySelector('strong').textContent = r.run ? L('Running', 'Daudo') : L('Run', 'Daudo');
+  if (r.run) {
+    if (ax || ay || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some((k) => keys.has(k)))
+      r.run = false;
+    else {
+      p.yaw += diff * (1 - Math.exp(-13 * dt));
+      p.pitch += (0 - p.pitch) * 0.19;
+      if (Math.abs(diff) < 0.45) scene.move(0, 1, Math.min(dt, dist / 2.61), false);
+    }
+  }
+  const times = [0, 0.24 * r.rivalTime, 0.53 * r.rivalTime, r.rivalTime],
+    reached = t >= times[3] ? 3 : t >= times[2] ? 2 : t >= times[1] ? 1 : 0;
+  const u = Math.min(2, reached),
+    a = [r.at, ...r.path][u],
+    g = r.path[u];
+  const part = Math.min(1, Math.max(0, (t - times[u] - 0.44) / (times[u + 1] - times[u] - 0.44)));
+  r.opponent = [
+    a[0] + (g[0] - a[0]) * part + 0.59 * Math.sin(Math.PI * part),
+    a[1] + (g[1] - a[1]) * part + 0.27,
+  ];
+  if (reached === 3 && j >= 0 && !r.beaten) {
+    r.beaten = t;
+    sound.fx(-1);
+  }
+  if (t > 12 && !r.warned) {
+    r.warned = true;
+    sound.speak(-1, 10);
+  }
+  const beamTime = t % 6.2;
+  r.beam = beamTime > 3.12 && beamTime < 5.75;
+  r.beamZ = 5.63 - (beamTime - 3.12) * 3.7;
+  let hint = $('#hurdle');
+  const gap = r.beamZ - p.z,
+    warning = r.beam && gap >= -0.2 && gap < 1.85;
+  hint.classList.toggle('alarm', warning);
+  if (
+    r.beam &&
+    Math.abs(p.x) < 6.5 &&
+    r.gap > 0 &&
+    gap <= 0 &&
+    p.jump < 0.16 &&
+    p.jt < 0.62 &&
+    r.lastHit !== Math.floor(t / 6.2)
+  ) {
+    r.lastHit = Math.floor(t / 6.2);
+    r.penalty += 7;
+    r.hitTime = t;
+    sound.fx(-1);
+    document.body.classList.add('shocked');
+    setTimeout(() => document.body.classList.remove('shocked'), 460);
+  }
+  r.gap = r.beam ? gap : 6;
+  if (Math.hypot(point[0] - p.x, point[1] - p.z) < 0.83) {
+    r.index++;
+    r.run = false;
+    sound.hit('coin');
+    sound.fx(1);
+    r.flash = t;
+    if (r.index === 3) {
+      finishRace(true);
+      return;
+    }
+  }
+  hint.textContent =
+    t - r.hitTime < 1.25
+      ? '−7  •  HIT'
+      : warning
+        ? '↑  JUMP NOW'
+        : t - r.beaten < 1.7
+          ? cast[j] + L(' finished! Keep going.', ' ne race khatam kar li! Bhaago.')
+          : t - r.flash < 0.8
+            ? 'SEAL ' + r.index + '  /  3'
+            : r.run
+              ? L('Watch the floor • Space to jump', 'Floor dekho • Space se koodo')
+              : r.guided
+                ? [
+                    L('Press E or tap Run to reach seal 1', 'E ya Daudo dabao • Pehli seal lo'),
+                    L('Press E again • Jump over red', 'Phir E dabao • Red pe koodo'),
+                    L('Last one • E or sprint with Shift', 'Aakhri seal • E ya Shift se bhaago'),
+                  ][r.index]
+                : L('E • Run to the seal', 'E • Seal tak bhaago');
+  $('#seconds').textContent = rem.toFixed(1);
+  if (r.display !== r.index) {
+    r.display = r.index;
+    $('#meters').innerHTML = [0, 1, 2]
+      .map((i) => '<i class="' + (r.index > i ? 'mine' : '') + '"></i>')
+      .join('');
+  }
+  const vs =
+    'YOU  ' + r.index + '/3   •   ' + (j < 0 ? 'HOUSE' : cast[j].toUpperCase()) + '  ' + reached + '/3';
+  if ($('#versus').textContent !== vs) $('#versus').textContent = vs;
+}
+async function finishRace(won) {
+  const r = race;
+  if (!r?.started) return;
+  race = null;
+  clearTimeout(stuntCue);
+  $('#stunt')?.remove();
+  document.body.classList.remove('blackout');
+  if (!state || state.seq !== r.seq) return;
+  const value = won ? sealScore(r.elapsed, r.penalty) : Math.max(0, r.index * 23 - r.penalty);
+  await send('task', { value });
+  if (!state || state.seq !== r.seq) return;
+  if (!self().done) {
+    msg('Retry the mission');
+    return;
+  }
+  if (won) {
+    sealChoice(r);
+  } else {
+    sound.fx(-1);
+    msg(L('Time’s up. Persuade a voter to recover.', 'Waqt khatam. Ab vote ke liye kisi ko manao.'));
+    if (r.j >= 0) politics(r.j);
+  }
+}
+function sealChoice(result = null) {
+  if (!self().done || self().spent || self().task < 65 || state.task !== 3) return;
+  const j = pickRival();
+  person = focus = j;
+  const candidates = active(state).filter((q) => q.id !== me);
+  popup(
+    'convo',
+    title('Blackout   /   ' + self().task + ' pts', L('Keep it or deal?', 'Dil ya trophy?')) +
+      (result
+        ? '<div class="raceResult">' +
+          L('You', 'Tum') +
+          ' ' +
+          result.elapsed.toFixed(1) +
+          's' +
+          (j >= 0 ? ' &nbsp; / &nbsp; ' + cast[j] + ' ' + result.rivalTime.toFixed(1) + 's' : '') +
+          (result.penalty ? ' &nbsp; −' + result.penalty + ' pts' : '') +
+          '</div>'
+        : '') +
+      '<p>' +
+      (j >= 0
+        ? '<b>' +
+          cast[j] +
+          '</b> ' +
+          L(
+            'wants your point. Give it away to earn loyalty, or keep it to boost your strength.',
+            'ko tumhara point chahiye. Doge toh bharosa badhega. Rakhoge toh tumhari strength.',
+          )
+        : L('Keep the point or back another player.', 'Point rakho ya kisi aur ko bacha lo.')) +
+      '</p>' +
+      '<div class="options">' +
+      primary('award', L('Keep +1', 'Khud rakho +1'), 'crown', me) +
+      candidates
+        .sort((a, b) => (a.id === j ? -1 : b.id === j ? 1 : a.id - b.id))
+        .map((q) =>
+          b('award', L('Give +1 to ', '+1 do • ') + cast[q.id], '', q.id === j ? 'offer' : '', q.id),
+        )
+        .join('') +
+      '</div>',
+  );
+  sound.speak(j, j < 0 ? 11 : 3);
+}
+async function award(j) {
+  const asked = pickRival(),
+    seq = state.seq;
+  close();
+  await send('seal', { target: j, asked });
+  if (!state || state.seq !== seq || !self().spent) return;
+  const x = j === me ? asked : j;
+  if (x >= 0 && !state.people[x].human) {
+    focus = person = x;
+    sound.speak(x, j === me ? 5 : 4);
+    popup(
+      'convo',
+      title('ON AIR   /   ' + cast[j] + '   +1', cast[x]) +
+        '<p>' +
+        L(
+          j === me
+            ? 'You kept the bonus. They will remember that at the vote.'
+            : 'You gave away your point. Your new ally is more likely to save you.',
+          j === me
+            ? 'Tumne point rakh liya. Ab vote ke waqt ye baat uthegi.'
+            : 'Tumne apna point de diya. Ab ye tumhe bachane ke liye zyada taiyaar hain.',
+        ) +
+        '</p>' +
+        mood(x) +
+        actionrow(
+          b('close', 'Back'),
+          primary(self().talked ? 'talk' : 'politics', L('Talk it out', 'Baat karo'), 'chat', x),
+        ),
+    );
+  } else msg(cast[j] + ' • +1 strength');
+}
+function mood(j) {
+  if (state.people[j].human) return '';
+  const t = state.mood?.[j] || 0;
+  return (
+    '<div class="attitude"><span>' +
+    L('Trust', 'Bharosa') +
+    '</span><b>' +
+    L(
+      t >= 3 ? 'Loyal' : t > 0 ? 'Open' : t === 0 ? 'Unsure' : t < -2 ? 'Rival' : 'Wary',
+      t >= 3 ? 'Pakka saath' : t > 0 ? 'Dosti' : t === 0 ? 'Uljhan' : t < -2 ? 'Dushmani' : 'Shaq',
+    ) +
+    '</b><div><i style="width:' +
+    (50 + 9 * t) +
+    '%"></i></div></div>'
+  );
+}
+function politics(j) {
+  let q = state.people[j];
+  if (
+    !q ||
+    q.human ||
+    self().talked ||
+    state.phase !== 'play' ||
+    q.state !== 'in' ||
+    self().state !== 'in'
+  )
+    return;
+  focus = person = j;
+  let prior = state.mood?.[j] || 0;
+  const friend = active(state).find(
+    (q) => q.id !== j && q.id !== me && state.offers.some((o) => o.from === q.id && o.to === me),
+  );
+  const target = active(state).filter((q) => q.id !== me && q.id !== j);
+  const rival = friend || target[(state.level + j) % target.length];
+  const rememberedDeal = state.proof.find((f) => f.from === j && f.to === me);
+  const subject = rival ? cast[rival.id] : '';
+  const line = rememberedDeal
+    ? L(
+        '“I broke my word. Put that clip away and hear me out.”',
+        '“Haan, maine vaada toda. Pehle meri baat toh sun lo. Phir chala dena clip.”',
+      )
+    : friend
+      ? L(
+          '“So ' + subject + ' offered you a vote too? Ask them what they told me.”',
+          '“Achha, ' +
+            subject +
+            ' ne tumhe bhi vote ka vaada kiya? Zara poochhna, mujhe kya bola tha.”',
+        )
+      : prior < 0
+        ? L(
+            '“You had your chance. What makes today different?”',
+            '“Pichli baar kya hua tha, yaad hai? Ab kaise maan loon?”',
+          )
+        : prior > 0
+          ? L(
+              '“You backed me. Tell me the plan before they come in.”',
+              '“Tumne saath diya. Jaldi bolo, baaki log aa rahe hain.”',
+            )
+          : L(
+              '“They’re saying your name in the lounge. Why should I save you?”',
+              '“Lounge mein tumhara naam chal raha hai. Main kyun bachaun tumhe?”',
+            );
+  popup(
+    'convo',
+    title('Private   /   One pitch per round', cast[j]) +
+      '<p class="line">' +
+      line +
+      '</p>' +
+      mood(j) +
+      '<div class="options pitch">' +
+      [
+        [
+          'cover',
+          L('“I’ll listen. Who do you trust?”', '“Achha, ek baat batao. Bharosa kispe hai?”'),
+          L('Earn a little trust', 'Dheere dosti karo'),
+        ],
+        [
+          'risk',
+          L('“Let’s go to the final together.”', '“Final tak saath chalte hain.”'),
+          L('Risk a rejection', 'Mana kar sakte hain'),
+        ],
+        [
+          'bluff',
+          rival
+            ? L(
+                '“' + subject + ' wants you out tonight.”',
+                '“' + subject + ' ko aaj tumhe nikalna hai.”',
+              )
+            : L('“They’re all plotting against you.”', '“Sab tumhare khilaaf hain.”'),
+          L('Bluff • Risk public exposure', 'Jhooth • Pakde gaye toh sab jaanenge'),
+        ],
+      ]
+        .map(([v, label, small]) => b('pitch', label + '<small>' + small + '</small>', '', '', v))
+        .join('') +
+      '</div>',
+  );
+  sound.speak(j, prior < 0 ? 2 : 0);
+}
+async function pitch(style) {
+  const j = person,
+    seq = state.seq;
+  close();
+  await send('talk', { target: j, style });
+  if (!state || state.seq !== seq) return;
+  const act = state.moves?.find((m) => m.from === me);
+  if (!act) return;
+  focus = person = j;
+  sound.speak(j, act.success ? 1 : 2);
+  const replies = {
+    cover: [
+      '“Between us? I trust you more than anyone in this room right now.”',
+      '“Too little, too late.”',
+      '“Abhi? Sirf tumpe. Baaki sab camera dekh ke baat badal dete hain.”',
+      '“Ab yaad aayi meri?”',
+    ],
+    risk: [
+      '“Just us in the final. Done.”',
+      '“You told someone else that too.”',
+      '“Final mein hum dono. Pakka.”',
+      '“Yahi baat tumne kal kisi aur se bhi kahi thi.”',
+    ],
+    bluff: [
+      '“They did what? I’m with you.”',
+      '“Nice lie. Let’s play it for everyone.”',
+      '“Kya? Theek hai, main tumhare saath hoon.”',
+      '“Jhooth bol rahe ho. Abhi sabko sunati hoon.”',
+    ],
+  };
+  popup(
+    'convo',
+    title(
+      act.success
+        ? L('Trust gained', 'Bharosa badha')
+        : style === 'bluff'
+          ? L('Bluff exposed', 'Jhooth pakda gaya')
+          : L('Trust lost', 'Bharosa toota'),
+      cast[j],
+    ) +
+      '<p class="line">' +
+      replies[style][(eng() ? 0 : 2) + (act.success ? 0 : 1)].replace(
+        'sunati hoon',
+        j % 2 ? 'sunati hoon' : 'sunata hoon',
+      ) +
+      '</p>' +
+      mood(j) +
+      actionrow(b('close', 'Back'), primary('talk', 'Pakka?', 'chat', j)),
+  );
+}
+function showdown() {
+  if (state.phase !== 'reveal' || state.last.length < 2 || left() < 4) return sound.speak(-1, 4);
+  screen.inert = true;
+  const seq = state.seq,
+    ids = state.last.slice(-2).sort((a, b) => a - b);
+  let el = document.createElement('div');
+  el.id = 'cut';
+  el.innerHTML =
+    '<div class="cutInner"><div class="eyebrow">LIVE &nbsp; • &nbsp; EVICTION NIGHT</div><h2>' +
+    L('One of you goes home.', 'Kaun jaayega ghar se?') +
+    '</h2><div class="lastPair">' +
+    ids.map((i) => '<div>' + portrait(i) + '<b>' + cast[i] + '</b></div>').join('<span>VS</span>') +
+    '</div><div class="cutline"></div>' +
+    b('skipCut', L('Reveal now', 'Abhi dekho'), 'play', 'txt') +
+    '</div>';
+  $('#game').append(el);
+  sound.speak(-1, 12);
+  sound.hit('beat');
+  dramatic = setTimeout(() => {
+    if (state?.seq === seq) revealNow();
+  }, 3900);
+}
+function revealNow() {
+  clearTimeout(dramatic);
+  $('#cut')?.remove();
+  screen.inert = false;
+  if (state.phase === 'reveal') {
+    sound.speak(-1, 4);
+    sound.hit('crowd');
+  }
+}
+
 function frame(t) {
   requestAnimationFrame(frame);
-  let dt = Math.min(0.1, (t - lastFrame) / 1000);
+  let dt = Math.min(race?.started ? 0.33 : 0.16, (t - lastFrame) / 1000);
   lastFrame = t;
   if (!state) return;
   if (online && !roomBusy && Date.now() >= nextSync && state.phase !== 'end') {
@@ -1674,9 +2304,14 @@ function frame(t) {
   }
   if (panel === 'task') animateTask(t);
   if (!scene || !['play', 'final'].includes(state.phase)) return;
-  if (!p) p = scene.reset(me, online ? self().pos : undefined);
+  if (!p) {
+    p = scene.reset(me, online ? self().pos : undefined);
+    if (state.task === 3 && !self().done && !race && !panel && left() > 24) intro();
+  }
   world.hidden = false;
   if (!panel) {
+    p.jt = Math.max(0, p.jt - dt);
+    p.jump = Math.max(0, 4.9 * p.jt * (0.69 - p.jt));
     const turn = down('ArrowLeft') - down('ArrowRight');
     p.yaw += turn * dt * 2;
     scene.move(
@@ -1685,6 +2320,7 @@ function frame(t) {
       dt,
       keys.has('ShiftLeft') || keys.has('ShiftRight'),
     );
+    if (race?.started) moveStunt(dt);
     if (p.moving && p.walk > freeze + 0.18) {
       sound.fx(0);
       freeze = p.walk + 2.95;
@@ -1697,8 +2333,10 @@ function frame(t) {
     t / 1000,
     focus,
     sound.speaking(),
+    race?.started ? race : null,
+    sound.mouth(),
   );
-  if (panel) return;
+  if (panel || race?.started) return;
   let dist = 3.2;
   nearest = -1;
   for (const q of state.people) {
