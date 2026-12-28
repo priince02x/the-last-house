@@ -14,6 +14,8 @@ import {
 } from './house.mjs';
 import { soundtrack, roomAudio } from './audio.js';
 import {billboards} from './billboards.mjs';
+import {createLocalAI,buildPrompt} from './local-ai.mjs';
+import {reply as localReply} from './strategy.mjs';
 let boardIndex=-1;
 const $ = (s) => document.querySelector(s),
   $$ = (s) => [...document.querySelectorAll(s)];
@@ -178,6 +180,16 @@ let route = 'home',
   errors = 0,
   pendingScene,
   freeze = 0;
+let pendingAI=null;
+const localAI=createLocalAI({onChange:()=>updateAIStatus()});
+function updateAIStatus(){
+ const status=$('#ai-status');if(status)status.textContent=localAI.info.detail;
+ const start=$('[data-a=aiEnable]');if(start)start.disabled=['loading','ready'].includes(localAI.status);
+}
+function aiMenu(){
+ popup('aiMenu',title('Optional • Solo mode','On-device AI conversations')+'<p>Use the Qwen 1.5B language model for freshly generated private bot replies on a compatible WebGPU computer. A large, potentially GB-scale first-time model download is required. No API key or paid inference. Conversation processing stays on your device.</p><p>Voting, alliances and elimination still use the game rules. Online rooms and unsupported devices use Standard AI. Hindi/Hinglish generation quality can vary.</p><p id="ai-status" class="ai-status" role="status" aria-live="polite"></p>'+actionrow(primary('aiEnable','Enable on-device AI'),b('aiDisable','Use Standard AI'),b('close','Back')),true);
+ updateAIStatus();
+}
 const blocked = new Set(),
   keys = new Set(),
   now = () => Date.now() + offset;
@@ -304,6 +316,7 @@ async function resumeRoom() {
   }
 }
 function home() {
+  pendingAI=null;
   freshRound();
   requestID++;
   offset = 0;
@@ -341,7 +354,7 @@ function home() {
     b('friendMenu', 'Play with friends', 'group', 'glass') +
     b('join', 'Join room with code', 'group', 'glass') +
     '</div>' +
-    b('match', 'Play online', 'globe', 'online') +
+    b('match', 'Play online', 'globe', 'online') + b('aiMenu','AI conversation mode','chat','online') +
     '</div><footer><div>' +
     b('guide', 'How to play', 'guide', 'txt') +
     b('settings', 'Settings', 'gear', 'txt') +
@@ -431,7 +444,7 @@ function settings() {
         )
         .join('') +
       '<p class="muted">Game controls are in English. Voice selection changes host lines and featured cast dialogue.</p>' +
-      actionrow(b('preview', 'Hear host', 'audio'), primary('done', 'Done', 'ok')),
+      actionrow(b('aiMenu','AI conversation mode','chat'),b('preview', 'Hear host', 'audio'), primary('done', 'Done', 'ok')),
   );
 }
 function credits() {
@@ -608,6 +621,7 @@ async function enter() {
       store.set('played', true);
       refresh(structuredClone(view(S, me)));
     } else {
+      if(localAI.status==='ready'||localAI.status==='loading')localAI.stop();
       const r = await api({
         kind: mode === 'friends' ? 'new' : mode === 'match' ? 'match' : 'join',
         code,
@@ -657,6 +671,7 @@ function send(kind, data = {}) {
   if (!state) return;
   const a = { kind, ...data, seq: state.seq, lang:opts.lang };
   if (!online) {
+    if(kind==='msg'&&localAI.status==='ready'&&!localAI.busy&&!pendingAI&&data.target>=0&&!S.people[data.target]?.human&&tut<0&&!touring)return generateSoloReply(a);
     action(S, me, a);
     refresh(structuredClone(view(S, me)));
     return;
@@ -682,6 +697,31 @@ function send(kind, data = {}) {
     }
   });
   return queue;
+}
+async function generateSoloReply(a){
+ const match=S,player=me,id=Number(a.target),at=Date.now();
+ const history=match.msgs.filter(m=>(m.i===player&&m.j===id)||(m.i===id&&m.j===player)).slice(-6);
+ action(match,player,a,at);
+ const idx=match.msgs.findLastIndex(m=>m.i===id&&m.j===player&&m.dynamic&&m.time===at+1);
+ if(idx<0){refresh(structuredClone(view(match,player)));return;}
+ const fallback=match.msgs.splice(idx,1)[0],brain=match.brains?.[id];
+ const lang=match.lang||opts.lang;
+ const previous=history.filter(m=>m.i===id).map(m=>m.msg);
+ const token={match,id,player,round:match.round};
+ pendingAI=token;
+ refresh(structuredClone(view(match,player)));
+ const messages=buildPrompt({id,from:player,lang,round:match.round,phase:match.phase,mood:fallback.tone,history,events:brain?.mem,latest:a.text,fallback:fallback.msg,previous});
+ let generated='';
+ try{generated=await localAI.generate(messages,{lang,previous});}catch{}
+ if(pendingAI!==token)return;
+ pendingAI=null;
+ if(S!==match||online||match.people[id]?.state!==match.people[player]?.state||match.phase==='end'){if(panel==='chat')fillChat();return;}
+ if(match.round!==token.round){if(panel==='chat')fillChat();return;}
+ const finalLine=generated||fallback.msg;
+ if(generated&&brain){brain.usedLines.push(finalLine);brain.usedLines=brain.usedLines.slice(-36);}
+ match.msgs.push({...fallback,msg:finalLine,time:Date.now(),source:generated?'device':'standard'});
+ match.msgs=match.msgs.slice(-72);
+ refresh(structuredClone(view(match,player)));
 }
 function leave() {
   if (online) {
@@ -1612,7 +1652,10 @@ function convo(j, talk = true) {
       b('people', 'All housemates', 'group') +
       '</div>',
   );
-  if (talk && !q.human && !off) sound.speak(j, from?.ok || to?.ok ? 1 : 0);
+  if (talk && !q.human && !off) {
+    if(S&&!online&&!touring&&tut<0) sound.say(j,localReply(S,j,me,'hello'),opts.lang,'warm');
+    else sound.speak(j, from?.ok || to?.ok ? 1 : 0);
+  }
 }
 function chat(j) {
   person = j;
@@ -1627,7 +1670,7 @@ function chat(j) {
           : 'Everyone on your side'
         : q.human
           ? 'Private message'
-          : 'Private • Adaptive strategy bot',
+          : (!online&&localAI.status==='ready'?'Private • On-device AI enabled':'Private • Standard strategy AI'),
       j === -1
         ? floorChat()
           ? 'Final discussion'
@@ -1665,8 +1708,11 @@ function fillChat() {
         ? m.j === -1 && m.side === (floorChat() ? 'floor' : self().state)
         : m.j !== -1 && (m.i === person || m.j === person)),
   );
-  if (el.dataset.last === (rows.at(-1)?.time || 0) + '') return;
-  el.dataset.last = (rows.at(-1)?.time || 0) + '';
+  const thinking=pendingAI&&pendingAI.match===S&&pendingAI.id===person;
+  const signature=(rows.at(-1)?.time||0)+':'+Boolean(thinking);
+  const submit=$('#chatForm button');if(submit)submit.disabled=Boolean(thinking);
+  if (el.dataset.last === signature) return;
+  el.dataset.last = signature;
   const auto = el.scrollHeight - el.scrollTop < el.clientHeight + 46;
   const bot = eng()
     ? ['I’ll see how this task goes.', 'My vote is still open.', 'We’ll talk after the challenge.']
@@ -1701,10 +1747,11 @@ function fillChat() {
           '"><strong>' +
           cast[m.i] +
           '</strong>' +
-          esc(m.msg || bot[m.bot]) +
+          esc(m.msg || bot[m.bot]) + (m.source==='device'?'<small class="ai-source">On-device AI</small>':'') +
           '</p>',
       )
       .join('') || '<p class="muted">No messages yet.</p>';
+  if(thinking)el.insertAdjacentHTML('beforeend','<p class="muted" role="status">'+cast[person]+' is thinking…</p>');
   if (auto) el.scrollTop = el.scrollHeight;
 }
 document.addEventListener('submit', (e) => {
@@ -1712,7 +1759,7 @@ document.addEventListener('submit', (e) => {
   e.preventDefault();
   let input = $('#message'),
     text = input.value.trim();
-  if (!text) return;
+  if (!text || (pendingAI&&pendingAI.match===S&&pendingAI.id===person)) return;
   send('msg', { text, target: person, floor: person === -1 && floorChat() });
   input.value = '';
   input.focus();
@@ -1942,6 +1989,9 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (a === 'settings') return settings();
+  if(a==='aiMenu')return aiMenu();
+  if(a==='aiEnable'){localAI.enable();return;}
+  if(a==='aiDisable'){localAI.stop();return;}
   if (a === 'credits') return credits();
   if (a === 'guide') return guide();
   if (a === 'sound') {
