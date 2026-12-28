@@ -1,3 +1,4 @@
+import {lines as drama,dramaLine,moodOf,voices} from './drama.mjs';
 // Private match state. Each bot remembers only events it witnessed.
 export const personalities = [
  ['Veer',.93,.66,.24,.35],['Tara',.24,.91,.88,.19],['Kabir',.43,.98,.65,.25],['Isha',.88,.38,.26,.75],
@@ -100,12 +101,18 @@ export function privateContext(s,id,choices,stage='discussion'){
   language:['en','hi','mix'].includes(s.lang)?s.lang:'mix',
   own:{score:s.people[id].score,bonus:s.people[id].bonus||0,state:s.people[id].state},
   candidates:choices.map(q=>({id:q.id,score:q.score,bonus:q.bonus||0,trust:clamp(s.trust[id][q.id]||0),pledge:s.offers.some(o=>o.from===id&&o.to===q.id&&o.ok),ally:b.allies.includes(q.id)})),
+  emotion:choices.map(q=>{const m=moodOf(s,id,q.id,b);return {id:q.id,tone:m.tone,broken:m.broken,support:m.support,gap:Math.max(-100,Math.min(100,m.gap))}}),
   memory:b.mem.slice(-16).map(e=>({kind:e.kind,other:e.other,round:e.round})),
  };
 }
 function localIntent(s,id,from,message){
  const m=String(message).toLowerCase(), b=brains(s)[id], rel=s.trust[id][from]||0;
  const [,loyal,ambition,scheming,social]=personalities[id];
+ if(/(?:hello|\bhi\b|\bhey\b|namaste|नमस्ते|हेलो|कैसे हो|kaise ho|how are you)/i.test(m))return 'greet';
+ if(/joke|funny|mazak|mazaak|haha|lol|मज़ाक|चुटकुल/i.test(m))return 'humor';
+ if(/chai|tea|coffee|food|snack|khana|khaana|चाय|खाना|भूख/i.test(m))return 'food';
+ if(/thank|shukriya|dhanyavaad|धन्यवाद|शुक्रिया/i.test(m))return 'thanks';
+ if(/shut up|hate|idiot|chup|stupid|बेवकूफ|चुप/i.test(m))return 'calm';
  const prior=b.mem.filter(e=>e.other===from&&e.kind==='heard').at(-1)?.detail;
  if(/sorry|maaf|माफ|apolog/i.test(m)) return rel<0?'repair':'neutral';
  if(/why|kyun|kyu|क्यों|reason|plan|strategy|योजना/i.test(m))return 'plan';
@@ -122,20 +129,40 @@ const adaptive={
  hi:{repair:['अगला कदम देखकर भरोसा करूँगा, माफ़ी सुनकर नहीं।','भरोसा फिर बन सकता है, लेकिन समय लगेगा।','वादा करना और निभाना अलग बात है।'],plan:['मुझे बाहर होने से बचना है। वोटों का हिसाब लगा रहा हूँ।','मजबूत खिलाड़ी अभी काम आ सकता है, फाइनल में नहीं।','मेरी योजना उस पर निर्भर है जो वादा निभाए।'],alliance:['अकेले में समझौता करते हैं। पक्का है तो प्रस्ताव भेजो।','एक साथी काफी नहीं। साथ निभाकर दिखाना होगा।','गठबंधन पर सोच सकता हूँ, लेकिन अंतिम वोट मेरा होगा।']}
 };
 export function reply(s,id,from,message){
- const b=brains(s)[id],lang=tables[s.lang]||tables.mix;
- const trust=s.trust[id][from]||0;
- const broken=b.mem.some(e=>e.other===from&&e.kind==='broken');
- const kind=localIntent(s,id,from,message);
- // Record only the intent category, not player text.
- remember(s,id,'heard',from,kind);
+ const b=brains(s)[id],language=['en','hi','mix'].includes(s.lang)?s.lang:'mix',lang=tables[language];
+ const mood=moodOf(s,id,from,b),intent=localIntent(s,id,from,message);
  const profile=personalities[id];
- const variants=lang[kind]||adaptive[s.lang||'mix']?.[kind]||adaptive.mix[kind]||lang.neutral;
-const offset=Math.floor((noise(s,id,from,b.mem.length)*.6+profile[3]*.4)*variants.length);
- const pool=variants.map((_,i)=>variants[(i+offset)%variants.length]);
- const line=pool.find(l=>!b.usedLines.includes(l))||pool[0];
- b.usedLines.push(line);b.usedLines=b.usedLines.slice(-9);
+ let kind=intent;
+ if(['vote','alliance','neutral','ally','plan'].includes(intent)){
+  if(mood.broken&&mood.trust<2)kind='broken';
+  else if(mood.trust<-1.5)kind='skeptical';
+  else if(mood.gap>20&&profile[2]>.7)kind='rival';
+  else if(mood.support||mood.trust>2)kind='ally';
+  else if(intent==='alliance'&&profile[3]>.7)kind='skeptical';
+  else if(intent==='alliance'&&mood.gap>10)kind='vulnerable';
+ }
+ remember(s,id,'heard',from,intent);
+ b.tone=kind==='humor'||kind==='food'?'playful':kind==='broken'?'hurt':kind==='rival'?'competitive':mood.tone;
+ const name=personalities[from]?.[0]||'friend';
+ const base=lang[kind]||adaptive[language]?.[kind]||[];
+ const extras=drama[kind]||[];
+ const contextual=extras.map((_,i)=>dramaLine(kind,language,name,i));
+ const pool=[...contextual,...base];
+ if(!pool.length)pool.push(...drama.neutral.map((_,i)=>dramaLine('neutral',language,name,i)));
+ const offset=Math.floor(noise(s,id,from,b.mem.length)*pool.length);
+ const ordered=pool.map((_,i)=>pool[(i+offset)%pool.length]);
+ const globalUsed=brains(s).flatMap(m=>m.usedLines?.slice(-8)||[]);
+ const fresh=ordered.find(l=>!b.usedLines.includes(l)&&!globalUsed.includes(l))||ordered.find(l=>!b.usedLines.includes(l));
+ const signature=voices[id][language];
+ let line=fresh;
+ if(!line){
+  const extended=ordered.map(l=>l+' '+signature).filter(l=>l.length<=150);
+  line=extended.find(l=>!b.usedLines.includes(l))||ordered[0];
+ }
+ b.usedLines.push(line);b.usedLines=b.usedLines.slice(-24);
  return line;
 }
+
 
 
 export function converseBots(s,now){
