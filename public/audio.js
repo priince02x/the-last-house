@@ -1,8 +1,9 @@
 import { syncMap } from './lips.js';
 import { lines } from './cues.js';
-import { takes } from './extras.js';
+import { takes, meetings } from './extras.js';
 export function soundtrack(opts, caption) {
-  const bg = new Audio('/voice/theme.mp3');
+  const clip = (name) => new Audio('/voice/' + name + '.mp3');
+  const bg = clip('theme');
   bg.loop = true;
   bg.preload = 'none';
   let ac,
@@ -14,14 +15,16 @@ export function soundtrack(opts, caption) {
   function hit(name) {
     if (opts.mute) return;
     fxTrack?.pause();
-    fxTrack = new Audio('/voice/' + name + '.mp3');
-    fxTrack.volume = name === 'crowd' ? 0.3 : name === 'off' ? 0.37 : 0.5;
+    fxTrack = clip(name);
+    fxTrack.base = name === 'crowd' ? 0.25 : name === 'off' ? 0.32 : 0.4;
+    sync();
     fxTrack.play().catch(() => {});
   }
   function sync() {
     if (fxTrack && opts.mute) fxTrack.pause();
-    bg.volume = opts.mute ? 0 : opts.music * (playing ? 0.12 : 0.29);
-    if (playing) playing.volume = opts.mute ? 0 : 0.95;
+    if (fxTrack) fxTrack.volume = opts.mute ? 0 : fxTrack.base * (playing ? 0.22 : 1);
+    bg.volume = opts.mute ? 0 : opts.music * (playing ? 0.045 : 0.25);
+    if (playing) playing.volume = opts.mute ? 0 : (opts.voice ?? 1);
   }
   function start() {
     if (!opts.mute) {
@@ -43,7 +46,10 @@ export function soundtrack(opts, caption) {
       osc.type = 'sine';
       osc.frequency.value = good < 0 ? 170 - n * 66 : good === 0 ? 95 + n * 18 : 410 + n * 220;
       level.gain.setValueAtTime(0.001, tm);
-      level.gain.exponentialRampToValueAtTime(0.092, tm + 0.013);
+      level.gain.exponentialRampToValueAtTime(
+        playing ? 0.015 : good === 0 ? 0.027 : 0.065,
+        tm + 0.013,
+      );
       level.gain.exponentialRampToValueAtTime(0.0001, tm + (good ? 0.22 : 0.079));
       osc.connect(level);
       level.connect(ac.destination);
@@ -51,17 +57,77 @@ export function soundtrack(opts, caption) {
       osc.stop(tm + 0.3);
     }
   }
+  let pending = [];
+  const preload = new Map();
+  function warm(lang) {
+    if (opts.mute) return;
+    for (const name of ['meet-' + lang, 'again-' + lang, 'final-' + lang]) {
+      if (!preload.has(name)) {
+        const a = clip(name);
+        a.preload = 'auto';
+        preload.set(name, a);
+      }
+    }
+  }
   function stop() {
     clearTimeout(handle);
-    if (playing) playing.pause();
+    pending = [];
+    if (playing) {
+      playing.onended = playing.onerror = null;
+      playing.pause();
+    }
     who = -1;
     playing = null;
     sync();
     caption(-1, '');
   }
-  function speak(i, n) {
-    stop();
+  function deliver(i, name, text) {
+    if (playing) {
+      if (!pending.some((job) => job[1] === name)) pending.push([i, name, text]);
+      if (pending.length > 2) pending.shift();
+      return;
+    }
     start();
+    caption(i, text);
+    who = i;
+    speech = syncMap[name] || '';
+    const a = (playing = preload.get(name) || clip(name));
+    preload.delete(name);
+    sync();
+    const done = () => {
+      if (a !== playing) return;
+      clearTimeout(handle);
+      a.onended = a.onerror = null;
+      playing = null;
+      who = -1;
+      if (pending.length) deliver(...pending.shift());
+      else {
+        sync();
+        handle = setTimeout(() => {
+          if (!playing) caption(-1, '');
+        }, 450);
+      }
+    };
+    const fallback = () => {
+      if (a !== playing) return;
+      clearTimeout(handle);
+      handle = setTimeout(done, Math.max(2100, speech.length * 50, text.length * 51));
+    };
+    clearTimeout(handle);
+    if (opts.mute) {
+      fallback();
+      return;
+    }
+    a.onended = done;
+    a.onerror = fallback;
+    a.play().catch(fallback);
+  }
+  function meeting(index) {
+    stop();
+    const sub = opts.subs === 'same' ? opts.lang : opts.subs;
+    deliver(-1, ['meet', 'again', 'final'][index] + '-' + opts.lang, meetings[sub][index]);
+  }
+  function speak(i, n) {
     const k = i < 0 ? 'host' : ['veer', 'tara', 'kabir', 'isha'][i % 4];
     const group = { hi: 0, en: 1, mix: 2 }[opts.lang];
     const extra = n >= (i < 0 ? 8 : 3);
@@ -69,24 +135,12 @@ export function soundtrack(opts, caption) {
     const line = n - (extra ? (i < 0 ? 8 : 3) : 0);
     const idx = group * count + line;
     const sub = opts.subs === 'same' ? idx : { hi: 0, en: 1, mix: 2 }[opts.subs] * count + line;
-    caption(i, (extra ? takes : lines)[k][sub]);
-    who = i;
-    speech = syncMap[(extra ? 'x' : '') + k + idx] || '';
-    if (!opts.mute) {
-      let a = (playing = new Audio('/voice/' + (extra ? 'x' : '') + k + idx + '.mp3'));
-      a.onended = () => {
-        if (a === playing) {
-          playing = null;
-          who = -1;
-          sync();
-        }
-      };
-      sync();
-      a.play().catch(() => {});
-    }
-    handle = setTimeout(stop, 4100);
+    deliver(i, (extra ? 'x' : '') + k + idx, (extra ? takes : lines)[k][sub]);
   }
   return {
+    clear: stop,
+    meeting,
+    warm,
     start,
     hit,
     sync,
@@ -105,7 +159,12 @@ export function soundtrack(opts, caption) {
 // Direct browser-to-browser audio, offered only inside an active room after opt-in.
 // No recordings or relay account. Networks that disallow peer media can use text.
 export function roomAudio(signal, notify) {
-  let ticket = 0;
+  let ticket = 0,
+    duck = 1;
+  function attenuate(speaking) {
+    duck = speaking ? 0.32 : 1;
+    for (const { el } of peers.values()) el.volume = (el.nearby ?? 1) * duck;
+  }
   let stream,
     me,
     peers = new Map(),
@@ -134,6 +193,7 @@ export function roomAudio(signal, notify) {
     const el = new Audio(),
       p = { conn, el };
     el.autoplay = true;
+    el.volume = duck;
     peers.set(j, p);
     conn.ontrack = (e) => {
       el.srcObject = e.streams[0];
@@ -182,7 +242,8 @@ export function roomAudio(signal, notify) {
           s.phase === 'play' && s.people[j].state === 'in'
             ? Math.max(0, Math.min(1, (8 - Math.hypot(a[0] - b[0], a[1] - b[1])) / 5))
             : 1;
-      el.volume = blocked.has(j) ? 0 : vol;
+      el.nearby = blocked.has(j) ? 0 : vol;
+      el.volume = el.nearby * duck;
     }
     for (const e of list) {
       const j = e.from;
@@ -230,7 +291,8 @@ export function roomAudio(signal, notify) {
       }
       stream = next;
       for (let p of s.people)
-        if (p.state === s.people[me].state && p.human && p.id !== me) signal(p.id, { type: 'hello' });
+        if (p.state === s.people[me].state && p.human && p.id !== me)
+          signal(p.id, { type: 'hello' });
       notify('Mic on • Nearby players who opt in can hear you.');
       return true;
     } catch {
@@ -241,6 +303,7 @@ export function roomAudio(signal, notify) {
   return {
     sync,
     toggle,
+    attenuate,
     close,
     get on() {
       return !!stream;

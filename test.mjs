@@ -9,6 +9,9 @@ import {
   advance,
   rivalTime,
   sealScore,
+  discussing,
+  seats,
+  locationName,
 } from './lib/house.mjs';
 import { readFileSync, statSync } from 'node:fs';
 import { lines } from './public/cues.js';
@@ -31,7 +34,52 @@ for (const [k, clips] of Object.entries(takes)) {
     voices++;
   }
 }
-assert.equal(voices, 123);
+import { meetings } from './public/extras.js';
+for (const lang of ['mix', 'hi', 'en'])
+  for (const [i, k] of ['meet', 'again', 'final'].entries()) {
+    const name = k + '-' + lang;
+    assert(meetings[lang][i] && statSync('public/voice/' + name + '.mp3').size > 23000);
+    assert(syncMap[name].length > 72);
+    voices++;
+  }
+assert.equal(voices, 132);
+for (const n of [4, 6, 8]) {
+  const g = create(n, 0, 0, true);
+  g.people[1].human = true;
+  begin(g, 10);
+  const move = (i, kind, more = {}) => action(g, i, { seq: g.seq, kind, ...more }, 15);
+  assert(discussing(g, 11));
+  assert(!discussing(g, g.discussUntil));
+  move(0, 'task', { value: 90 });
+  move(0, 'ready');
+  assert(!g.people[0].done && !g.people[0].locked);
+  const [x, z] = seats[0].exit;
+  move(0, 'sit', { x: 10, z: 0, seat: 0 });
+  assert.equal(g.people[0].seat, -1);
+  move(0, 'sit', { x, z, seat: 0 });
+  move(1, 'sit', { x, z, seat: 0 });
+  assert.equal(g.people[0].seat, 0);
+  assert.equal(g.people[1].seat, -1);
+  move(0, 'position', { x: 8, z: 2 });
+  assert.deepEqual(g.people[0].pos, seats[0].pos);
+  move(0, 'stand');
+  assert.deepEqual(g.people[0].pos, [x, z]);
+  move(0, 'discussReady');
+  assert(discussing(g, 15));
+  move(1, 'discussReady');
+  assert(!discussing(g, 15));
+  g.people.slice(2).forEach((p) => (p.state = 'out'));
+  g.people[2].human = true;
+  begin(g, 12);
+  assert(discussing(g, 14));
+  assert.equal(g.phase, 'final');
+  move(0, 'msg', { text: 'Please save me', target: -1, floor: true });
+  assert(view(g, 2).msgs.some((m) => m.side === 'floor'));
+  assert(g.trust[3][0] > 0);
+  action(g, 0, { seq: g.seq, kind: 'msg', target: 1, text: 'private' }, 1100);
+  assert.equal(view(g, 2).msgs.length, 1);
+}
+assert.equal(locationName(-9, 0), 'Confession room');
 for (const name of ['off', 'coin', 'crowd', 'beat'])
   assert(statSync('public/voice/' + name + '.mp3').size > 1200);
 for (const keep of [0, 1]) {
@@ -40,6 +88,8 @@ for (const keep of [0, 1]) {
   begin(game, 0);
   const submit = (id, kind, more = {}) => action(game, id, { seq: game.seq, kind, ...more }, 1000);
   assert.equal(game.task, 3);
+  submit(0, 'discussReady');
+  submit(2, 'discussReady');
   game.people[1].task = 52;
   submit(0, 'seal', { target: keep });
   submit(2, 'task', { value: 64 });
@@ -66,7 +116,10 @@ for (const keep of [0, 1]) {
   assert.equal(player.total, player.score + player.save + 1);
   advance(game, 4000);
   assert(
-    !game.people[0].talked && !game.people[0].spent && game.gifts.length === 0 && player.bonus === 0,
+    !game.people[0].talked &&
+      !game.people[0].spent &&
+      game.gifts.length === 0 &&
+      player.bonus === 0,
   );
 }
 
@@ -92,7 +145,7 @@ for (const n of [4, 6, 8]) {
     begin(s, 100);
     for (let iter = 0; s.phase !== 'end'; iter++) {
       assert(iter < 32);
-      const time = s.start + 100;
+      const time = (discussing(s, s.start) ? s.discussUntil : s.start) + 100;
       const count = active(s).length;
       for (const p of s.people.filter((p) => p.human)) {
         const v = view(s, p.id);

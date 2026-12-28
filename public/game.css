@@ -2007,3 +2007,264 @@ body:has(.convo, .tutorial, .fight) #toast {
     padding: 2px;
   }
 }
+
+/* Field briefing and hands-on controls */
+.briefcast,
+.warning,
+.coachhead,
+#tryit {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+.briefcast {
+  margin: 1rem 0;
+  font-size: 0.92rem;
+  color: #e9d7c6;
+}
+.briefcast strong {
+  font-size: 1.15rem;
+  color: white;
+}
+.briefcast .photo {
+  width: 3.6rem;
+  height: 3.6rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--g);
+}
+.noticegrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+.noticegrid article,
+.floorplan > div {
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.72rem;
+  background: #180f14ac;
+}
+.noticegrid article b {
+  color: var(--g);
+  font-size: 1.03rem;
+}
+.noticegrid article p {
+  margin: 0.38rem 0 0;
+  font-size: 0.94rem;
+  line-height: 1.45;
+}
+.warning {
+  margin-top: 0.86rem;
+  padding: 0.64rem 0.9rem;
+  color: #ffd5ca;
+  background: #7c172544;
+  border-left: 2px solid #ff6c73;
+  font-size: 0.9rem;
+}
+.warning svg {
+  height: 1.3rem;
+  flex: none;
+}
+.notice .actions {
+  margin-top: 0.92rem;
+}
+.notice .actions button:first-child {
+  flex: 0 0 auto;
+}
+.floorplan {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.35rem;
+  text-align: center;
+  margin: 1.5rem auto;
+}
+.floorplan > div {
+  padding: 0.85rem 0.25rem;
+  display: grid;
+  align-content: center;
+  font-size: 0.91rem;
+}
+.floorplan .here {
+  background: #ffd489;
+  color: #241810;
+  font-weight: 700;
+}
+.floorplan small {
+  font: 700 0.76rem Mono;
+  letter-spacing: 0.1em;
+}
+#coach {
+  position: fixed;
+  left: 3vw;
+  top: 17vh;
+  width: min(370px, 43vw);
+  max-height: 72vh;
+  overflow: auto;
+  z-index: 5;
+  padding: 1.4rem;
+  border-radius: 1rem;
+  border: 1px solid #e9c27d77;
+  border-top: 3px solid var(--g);
+  background: linear-gradient(140deg, #30121bfa, #110a10f5);
+  box-shadow: 0 12px 48px #0603088c;
+}
+#coach .eyebrow {
+  margin: 0 0 0.7rem;
+}
+.coachhead strong {
+  font: 700 1.8rem BC;
+}
+#coach kbd {
+  padding: 0.3rem 0.64rem;
+  border-radius: 6px;
+  color: #3a120b;
+  background: var(--g);
+  font: 700 0.94rem Mono;
+  box-shadow: 0 3px 0 #946b40;
+}
+#coach p {
+  font-size: 0.98rem;
+  margin: 0.8rem auto;
+}
+#coach button {
+  min-height: 2.6rem;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.93rem;
+}
+#coach .actions {
+  margin-top: 0.7rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.8rem;
+  gap: 0.47rem;
+}
+#coachstatus {
+  color: #a5efc3;
+  font-size: 0.89rem;
+  margin-top: 0.56rem;
+}
+#tryit button {
+  color: #ffe1a0;
+  border-color: #ecb66c80;
+}
+#tryit .primary {
+  color: #231114;
+}
+.training #hud :is(.helpKeys, .playerHUD, .topclock, #actions) {
+  display: none;
+}
+.training .spot {
+  outline: 3px solid var(--g);
+  box-shadow: 0 0 30px #ffc86490;
+}
+.training .sidebuttons [data-a='jump'] {
+  display: flex;
+}
+#prompt button {
+  color: #ffe3a2;
+  border: 1px solid #ffc263aa;
+}
+body:has(#hud):not(:has(#layer:not([hidden]))):not(.blackout) #caption {
+  top: clamp(90px, 14vh, 160px);
+  bottom: auto;
+  max-width: min(69%, 760px);
+  background: #100811ea;
+}
+body:has(#hud):not(.blackout) #toast {
+  top: 33%;
+}
+@media (max-width: 760px) {
+  .noticegrid {
+    grid-template-columns: 1fr;
+    gap: 0.43rem;
+  }
+  .noticegrid article {
+    padding: 0.68rem 0.82rem;
+  }
+  .notice .actions button:first-child {
+    flex: 1;
+  }
+  #coach {
+    width: min(83vw, 360px);
+    top: 16vh;
+    left: 4vw;
+    max-height: 53vh;
+    padding: 1rem;
+  }
+  .training #hud .labels {
+    display: none;
+  }
+  #actions {
+    max-width: 73%;
+    gap: 5px;
+  }
+  #prompt {
+    bottom: 30%;
+  }
+  body:has(#hud):not(:has(#layer:not([hidden]))):not(.blackout) #caption {
+    font-size: 0.95rem;
+    top: 16%;
+    max-width: 88%;
+  }
+  .hright {
+    gap: 0.36rem;
+  }
+  #zone {
+    max-width: 29vw;
+    line-height: 1.05;
+  }
+}
+@media (max-height: 520px) {
+  #coach {
+    top: 8vh;
+    max-height: 84vh;
+    padding: 0.8rem;
+    width: min(48vw, 365px);
+  }
+  .training #hud .hleft {
+    display: none;
+  }
+  #coach p {
+    margin: 0.55rem auto;
+  }
+  body:has(#hud):not(:has(#layer:not([hidden]))):not(.blackout) #caption {
+    top: 23%;
+    font-size: 0.88rem;
+  }
+  #prompt {
+    bottom: 32%;
+  }
+}
+
+.touring
+  #hud
+  :is(
+    .labels,
+    .topclock,
+    .playerHUD,
+    .sidebuttons [data-a='people'],
+    .sidebuttons [data-a='group']
+  ) {
+  display: none;
+}
+.touring .helpKeys {
+  white-space: pre;
+}
+.notice .actions button {
+  padding-inline: 0.68rem;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .notice .actions button,
+  .notice .actions button:first-child {
+    flex: 1 1 42%;
+    white-space: normal;
+  }
+}
+.training .sidebuttons [data-a='jump'],
+.training .hright button,
+.training #prompt button {
+  cursor: pointer;
+}
+.training #hud [data-a='plan'] {
+  display: none;
+}

@@ -40,6 +40,16 @@ try {
   const started = await request(a, 'start', { seq: 0 });
   assert.equal(started.state.phase, 'play');
   assert.equal((await request(b, 'sync')).state.until, started.state.until);
+  assert((await request(a, 'discussReady')).state.discussUntil > 0);
+  await request(b, 'discussReady');
+  assert.equal((await request(c, 'discussReady')).state.discussUntil, 0);
+  const seat = { seat: 10, x: -0.84, z: 5.87 };
+  await request(b, 'sit', seat);
+  assert.equal((await request(a, 'sync')).state.people[1].seat, 10);
+  await request(c, 'sit', seat);
+  assert.equal((await request(c, 'sync')).state.people[2].seat, -1);
+  await request(b, 'stand');
+  assert.equal((await request(a, 'sync')).state.people[1].seat, -1);
   await request(a, 'task', { value: 84 });
   await request(a, 'seal', { target: 1, asked: 4 });
   await request(a, 'seal', { target: 0, asked: 4 });

@@ -1,5 +1,7 @@
 import {
   cast,
+  discussing,
+  locationName,
   active,
   games,
   create,
@@ -14,6 +16,7 @@ import { soundtrack, roomAudio } from './audio.js';
 const $ = (s) => document.querySelector(s),
   $$ = (s) => [...document.querySelectorAll(s)];
 const paths = {
+  sofa: 'M5 11V7a3 3 0 013-3h8a3 3 0 013 3v4M5 14v-2a2 2 0 10-4 0v4a2 2 0 002 2h18a2 2 0 002-2v-4a2 2 0 10-4 0v2zM5 18v2m14-2v2',
   play: 'M6 4v16l14-8z',
   group:
     'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 100 8M18 4a4 4 0 010 7m1 4q3 1 3 6',
@@ -123,7 +126,8 @@ const opts = {
   lang: 'mix',
   mute: false,
   subs: 'same',
-  music: 0.48,
+  voice: 1,
+  music: 0.4,
   quality: 'auto',
   motion: matchMedia('(prefers-reduced-motion: reduce)').matches,
   sens: 1,
@@ -152,6 +156,10 @@ let route = 'home',
   roomBusy = false,
   offset = 0,
   tut = -1,
+  inDiscussion = false,
+  touring = false,
+  joinCode = '',
+  seating = false,
   task = null,
   pauseAt = 0,
   fightTimer,
@@ -173,6 +181,7 @@ const blocked = new Set(),
   now = () => Date.now() + offset;
 const sound = soundtrack(opts, (i, text) => {
   let c = $('#caption');
+  rtc.attenuate(Boolean(text) && !opts.mute && opts.voice > 0);
   c.hidden = !text;
   c.innerHTML = '<strong>' + (i < 0 ? 'HOST' : cast[i]) + '</strong>' + esc(text);
 });
@@ -232,6 +241,11 @@ function close() {
   if (pauseAt && S) {
     const diff = Date.now() - pauseAt;
     S.until += diff;
+    state.until = S.until;
+    if (S.discussUntil) {
+      S.discussUntil += diff;
+      state.discussUntil = S.discussUntil;
+    }
     S.start += diff;
     pauseAt = 0;
   }
@@ -299,6 +313,9 @@ function home() {
   state = S = null;
   online = null;
   tut = -1;
+  inDiscussion = false;
+  touring = false;
+  document.body.classList.remove('touring');
   oldKey = '';
   world.hidden = $('#wash').hidden = true;
   previousMsg = 0;
@@ -339,7 +356,7 @@ function guide() {
   popup(
     'guide',
     title('Field guide', 'Survive the house') +
-      '<p>Start in Blackout. Run through three gold seals in 22 seconds and jump over the red beam. Use the arrow or E to run towards the next seal. Keep your bonus or trade it for loyalty. Once per round, persuade a bot. A failed bluff goes public.</p><p>Reach the final two. Your former housemates and the last challenge decide who wins.</p>' +
+      '<p>Ask for votes first. Then take on Blackout. Run through three gold seals in 22 seconds and jump over the red beam. Use the arrow or E to run towards the next seal. Keep your bonus or trade it for loyalty. Once per round, persuade a bot. A failed bluff goes public.</p><p>Reach the final two. Your former housemates and the last challenge decide who wins.</p>' +
       '<div class="steps">' +
       [
         ['Win a task', 'Top three earn 3, 2 and 1 strength. Everyone else starts at zero.'],
@@ -358,7 +375,7 @@ function guide() {
       ]
         .map(([h, t], j) => '<p><b>0' + (j + 1) + ' &nbsp; ' + h + '</b><br>' + t + '</p>')
         .join('') +
-      '</div><p class="muted">Desktop browser recommended. WASD to walk, drag to look, Shift to run, Space to jump, V for camera, E to talk, T for chat, Esc for menu. On touch, use the stick and swipe to look.</p>' +
+      '</div><p class="muted">Desktop browser recommended. WASD to walk, drag to look, Shift to run, Space to jump, V for camera, E to talk, F to sit or stand, T for chat, M for online mic, Esc for menu. Look for six gold doorways along both sides of the lounge. On touch, use the stick and swipe to look.</p>' +
       actionrow(b('credits', 'Developer'), primary('close', 'Got it', 'ok')),
     true,
   );
@@ -386,8 +403,16 @@ function settings() {
         sel('quality', { auto: 'Auto', 0: 'Lite', 1: 'Balanced', 2: 'High', 3: 'Ultra' }),
       ) +
       row(
+        'Voice volume',
+        '<input type="range" min="0" max="1" step=".05" data-opt="voice" value="' +
+          opts.voice +
+          '">',
+      ) +
+      row(
         'Music',
-        '<input type="range" min="0" max="1" step=".05" data-opt="music" value="' + opts.music + '">',
+        '<input type="range" min="0" max="1" step=".05" data-opt="music" value="' +
+          opts.music +
+          '">',
       ) +
       row(
         'Look speed',
@@ -413,7 +438,10 @@ function credits() {
       links(true) +
       '</div><p>The Last House is an original game with fictional characters, created with ChatGPT. Original artwork and synthetic voice performances. Music made with Sound.</p><p class="muted">Rendering & fonts · ' +
       ['three', 'cinzel', 'inter', 'anton', 'barlow-condensed', 'ibm-plex-mono']
-        .map((n) => '<a target="_blank" rel="noopener" href="/lib/' + n + '-LICENSE.txt">' + n + '</a>')
+        .map(
+          (n) =>
+            '<a target="_blank" rel="noopener" href="/lib/' + n + '-LICENSE.txt">' + n + '</a>',
+        )
         .join(' / ') +
       '</p>' +
       actionrow(primary('close', 'Back')),
@@ -421,13 +449,14 @@ function credits() {
 }
 function setup(m) {
   mode = m;
+  joinCode = '';
   number = m === 'solo' ? 4 : 6;
   if (choice >= number) choice = 0;
   choose();
 }
 function choose() {
   let join = mode === 'join';
-  const len = (n) => ({ 4: '4 min', 6: '17 min', 8: '19 min' })[n];
+
   const select = (arr) =>
     '<div class="segments">' +
     arr
@@ -455,15 +484,9 @@ function choose() {
     title('The Last House', header) +
       (join
         ? '<label class="roomcode">Room code<input id="roomkey" maxlength="6" autocomplete="off" placeholder="6 CHARACTERS" value="' +
-          esc(new URLSearchParams(location.search).get('room') || '') +
+          esc(joinCode || new URLSearchParams(location.search).get('room') || '') +
           '"></label>'
-        : select(
-            [4, 6, 8].map((n) => [
-              'size',
-              n,
-              (n === 4 ? 'Quick • 4' : n + ' players') + ' / ' + len(n),
-            ]),
-          )) +
+        : select([4, 6, 8].map((n) => ['size', n, n + ' players']))) +
       '<div class="sub">Choose your character</div><div class="cards">' +
       cast
         .slice(0, join ? 8 : number)
@@ -486,31 +509,16 @@ function choose() {
       (mode === 'solo'
         ? 'Play with ' +
           (number - 1) +
-          ' bots. The timer is a limit. Finish early whenever you’re ready.'
+          ' bots. See house rules and practise the controls before you play.'
         : mode === 'match'
           ? 'Meet players in your language. Empty seats fill with bots after 25 seconds.'
           : join
             ? 'If your character is taken, the next available seat will be yours.'
             : 'Share a code with friends. Empty seats fill with bots when you start.') +
       '</p>' +
-      (mode === 'solo'
-        ? '<label class="check"><input id="lesson" type="checkbox" ' +
-          (!store.get('played', false) ? 'checked' : '') +
-          '> Guided start • controls and practice tips</label>'
-        : '') +
       actionrow(
         mode === 'friends' ? b('join', 'Join with code', 'group') : '',
-        primary(
-          'enter',
-          mode === 'solo'
-            ? 'Enter villa'
-            : mode === 'match'
-              ? 'Find match'
-              : join
-                ? 'Join room'
-                : 'Create room',
-          'play',
-        ),
+        primary('enter', 'Continue to rules', 'guide'),
       ),
     true,
   );
@@ -572,10 +580,9 @@ function initScene() {
 async function enter() {
   if (waiting) return;
   waiting = true;
-  const isTutorial = $('#lesson')?.checked;
-  const code = $('#roomkey')?.value.trim().toUpperCase();
+  const code = joinCode;
   const req = ++requestID;
-  let btn = $('[data-a=enter]');
+  let btn = $('[data-a=confirm]');
   if (btn) {
     btn.disabled = true;
     btn.textContent = 'Entering…';
@@ -589,7 +596,7 @@ async function enter() {
       me = choice;
       S = create(number, choice);
       begin(S, Date.now());
-      tut = isTutorial ? 0 : -1;
+      tut = -1;
       store.set('played', true);
       refresh(structuredClone(view(S, me)));
     } else {
@@ -695,6 +702,8 @@ function refresh(s) {
     return;
   }
   if (change) {
+    inDiscussion = discussing(s, now());
+    sound.clear();
     freshRound();
     route = 'game';
     close();
@@ -703,14 +712,13 @@ function refresh(s) {
     oldKey = '';
     if (!scene) initScene();
     if (s.phase === 'play' || s.phase === 'final') {
-      p = scene?.reset(me, online ? s.people[me].pos : undefined);
+      p = scene?.reset(me, online ? self().pos : undefined);
       freeze = 0;
       lastPos = [];
+      if (p && self().seat >= 0) scene.sit(self().seat);
       renderHUD();
-      if (s.task === 3 && left() > 24 && self().state === 'in' && !self().done && scene) {
-        intro();
-      } else if (tut >= 0) lesson();
-      else sound.speak(-1, s.round === 1 ? 0 : 1);
+      if (inDiscussion) sound.meeting(meetingIndex());
+      else beginTasks();
     } else {
       if (s.phase === 'vote') sound.speak(-1, 3);
       if (s.phase === 'jury') sound.speak(-1, 6);
@@ -725,6 +733,11 @@ function refresh(s) {
       if (s.phase === 'end') sound.hit('crowd');
     }
   } else if (['play', 'final'].includes(s.phase)) {
+    if (p && p.seat !== (self().seat ?? -1)) {
+      scene.sit(self().seat ?? -1);
+      lastPos = [];
+    }
+    if (!touring && inDiscussion && !discussing(s, pauseAt || now())) beginTasks();
     if (actionKey() !== oldKey) updateActions();
   } else if (
     last?.choice !== s.choice ||
@@ -778,63 +791,356 @@ function refresh(s) {
     oldLog = s.log.length;
   }
 }
-function lesson() {
-  const teacher = me === 1 ? 2 : 1;
-  const items = [
+const say = (en, mix, hi) => (opts.lang === 'hi' ? hi : L(en, mix));
+function notice() {
+  clearTimeout(toastTimer);
+  $('#toast').hidden = true;
+  const seatsInfo =
+    mode === 'join'
+      ? say(
+          'An available character is assigned if your pick is taken.',
+          'Character booked hua toh khaali seat milegi.',
+          'पसंदीदा किरदार उपलब्ध न होने पर खाली सीट मिलेगी।',
+        )
+      : say('Open seats go to bots.', 'Khaali seats par bots aayenge.', 'खाली सीटों पर बॉट खेलेंगे।');
+  const rows = [
     [
-      'Welcome to the house',
-      'Move with WASD or the touch stick. Drag to look around. Select a name to talk, or use the Housemates button.',
-      'Walk in',
+      say('Talk before each round', 'Pehle baat karo', 'पहले बात करें'),
+      say(
+        'Ask for save votes. Offer one Pakka promise per match. Break it and your ally gets proof.',
+        'Vote maango. Match mein ek Pakka promise de sakte ho. Toda toh saamne wale ko proof milega.',
+        'वोट माँगें। मैच में एक पक्का वादा कर सकते हैं। वादा तोड़ा तो सामने वाले को सबूत मिलेगा।',
+      ),
     ],
     [
-      'Practice a promise',
-      'Tara offers to save you. Tap below to accept this practice deal. You get one promise of your own per match.',
-      'Accept Pakka',
+      say('Earn strength', 'Strength kamao', 'अंक कमाएँ'),
+      say(
+        'Top three in a challenge get 3, 2, 1 points. Finish Blackout for a +1 bonus to keep or give away.',
+        'Task ke top 3 ko 3, 2, 1 points. Blackout ka +1 bonus rakho ya kisi ko do.',
+        'चुनौती के पहले तीन को 3, 2, 1 अंक। ब्लैकआउट का एक बोनस अंक रखें या किसी को दें।',
+      ),
     ],
     [
-      'Make your vote count',
-      'Tara saved someone else! Keep proof until the jury vote or show the house. Earn strength from tasks and save votes. Lowest total goes home.',
-      'Show the proof',
+      say('Save one housemate', 'Kisi ek ko bachao', 'एक साथी को बचाएँ'),
+      say(
+        'Vote for someone else. Each save adds 1. Lowest total leaves. Better task rank wins ties. Points reset each round.',
+        'Khud ko vote nahi de sakte. Har save ka +1. Sabse kam total wala bahar. Tie mein task rank chalegi. Har round points reset.',
+        'खुद को वोट नहीं दे सकते। हर वोट का एक अंक। सबसे कम अंक वाला बाहर। बराबरी पर बेहतर रैंक बचेगी। हर दौर में अंक फिर शून्य से शुरू होंगे।',
+      ),
     ],
     [
-      'The house remembers',
-      'The house saw your practice proof. Real votes start now. Win a task and make an ally. The players who leave judge the finale.',
-      'Begin episode',
+      say('Final two', 'Aakhri do', 'अंतिम दो'),
+      say(
+        'Evicted players vote for the winner. The final task winner gets one vote and wins a tie.',
+        'Bahar hue players winner chunte hain. Final task jeetne par ek vote milta hai aur tie mein bhi jeet.',
+        'बाहर हुए खिलाड़ी विजेता चुनते हैं। अंतिम चुनौती जीतने पर एक वोट मिलता है और बराबरी पर जीत भी।',
+      ),
     ],
   ];
-  let [h, x, y] = items[tut];
-  x = x.replaceAll('Tara', cast[teacher]);
+  sound.warm(opts.lang);
   popup(
-    'tutorial',
-    title('Practice  /  ' + (tut + 1) + ' of 4', h) +
-      '<p>' +
-      x +
-      '</p>' +
-      actionrow(b('skip', 'Skip'), primary('teach', y, 'play')),
-    false,
+    'notice',
+    title(
+      'THE LAST HOUSE   /   ' + languages[opts.lang],
+      say('House rules', 'Ghar ke rules', 'घर के नियम'),
+    ) +
+      '<div class="briefcast">' +
+      portrait(choice) +
+      '<div><strong>' +
+      cast[choice] +
+      '</strong> &nbsp; ' +
+      (mode === 'join' ? 'Room ' + esc(joinCode) : number + ' players') +
+      '<br>' +
+      seatsInfo +
+      '</div></div>' +
+      '<div class="noticegrid">' +
+      rows
+        .map(
+          ([h, t], i) =>
+            '<article><b>0' + (i + 1) + ' &nbsp; ' + h + '</b><p>' + t + '</p></article>',
+        )
+        .join('') +
+      '</div>' +
+      '<div class="warning">' +
+      ic('siren') +
+      say(
+        'Start a fight and you’re disqualified. No jury vote.',
+        'Haath uthaya toh seedhe bahar. Jury vote bhi nahi milega.',
+        'हाथ उठाने पर अयोग्य घोषित होंगे। ज्यूरी वोट भी नहीं मिलेगा।',
+      ) +
+      '</div>' +
+      actionrow(
+        b('edit', 'Back', 'back'),
+        b('tour', 'Explore villa', 'grid'),
+        b(
+          'learn',
+          'Controls tutorial',
+          'guide',
+          !store.get('trained', false) ? 'primary' : 'glass',
+        ),
+        b(
+          'confirm',
+          mode === 'solo'
+            ? 'Start match'
+            : mode === 'join'
+              ? 'Join room'
+              : mode === 'match'
+                ? 'Find match'
+                : 'Create room',
+          'play',
+          store.get('trained', false) ? 'primary' : 'glass',
+        ),
+      ),
+    true,
     true,
   );
-  if (tut === 0) sound.speak(-1, 0);
-  else if (tut === 1) {
-    focus = teacher;
-    sound.speak(teacher, 0);
-  } else if (tut === 2) {
-    focus = -1;
-    sound.speak(-1, 2);
-  } else if (tut === 3) sound.speak(teacher, 2);
 }
-function finishLesson() {
+const lessons = () => [
+  [
+    'WASD',
+    'Walk & look',
+    say(
+      'Walk with WASD, hold Shift to run. Drag to look. On touch, use the stick and swipe. Try moving now.',
+      'WASD se chalo, Shift se daudo. Drag karke dekho. Mobile par stick aur swipe try karo.',
+      'WASD से चलें, Shift से दौड़ें। नज़र घुमाने के लिए खींचें। फ़ोन पर स्टिक और स्वाइप आज़माएँ।',
+    ),
+    'walk',
+  ],
+  [
+    'V',
+    'Camera',
+    say(
+      'Tap the camera to switch views. Space or Jump takes you over obstacles.',
+      'Camera dabao aur view badlo. Space ya Jump se koodo.',
+      'कैमरा दबाकर नज़रिया बदलें। कूदने के लिए Space या Jump दबाएँ।',
+    ),
+    'camera',
+  ],
+  [
+    'F',
+    'Sit / Stand',
+    say(
+      'Go near a sofa and press F or tap Sit. Press again to stand. Try the couch behind you.',
+      'Sofa ke paas F ya Sit dabao. Dobara dabane se uthoge. Abhi try karo.',
+      'सोफ़े के पास F या Sit दबाएँ। उठने के लिए फिर दबाएँ। अभी आज़माएँ।',
+    ),
+    'seat',
+  ],
+  [
+    'E',
+    'Housemates',
+    say(
+      'Click a name or press E to talk. Persuade a bot or offer a Pakka deal before voting.',
+      'Naam par click ya E se baat karo. Bot ko manao ya Pakka deal do.',
+      'नाम चुनें या E दबाएँ। वोट से पहले किसी को मनाएँ या पक्का वादा करें।',
+    ),
+    'people',
+  ],
+  [
+    'T',
+    'Chat & mic',
+    say(
+      'T opens group chat. Click a name for Private message. M opens the optional mic online.',
+      'T se group chat. Naam se Private message. Online M se mic ka option aata hai.',
+      'T से समूह में लिखें। नाम चुनकर निजी संदेश भेजें। ऑनलाइन M से माइक का विकल्प खोलें।',
+    ),
+    'group',
+  ],
+  [
+    'E + Space',
+    'Blackout',
+    say(
+      'When the race begins, E or Run heads to one gold seal. Repeat for all three. Jump when the red beam reaches you.',
+      'Race mein E ya Run dabao. Har gold seal ke liye phir dabao. Laal beam aate hi Space se koodo.',
+      'दौड़ में हर सुनहरी मुहर के लिए E या Run दबाएँ। लाल किरण आते ही Space से कूदें।',
+    ),
+    'jump',
+  ],
+  [
+    '+1',
+    'Vote to save',
+    say(
+      'Select another player, then confirm your vote. This practice vote won’t count. Esc opens the menu in a match.',
+      'Dusre player ko chun ke vote confirm karo. Ye sirf practice hai. Match mein Esc se menu khulega.',
+      'दूसरा खिलाड़ी चुनकर वोट पक्का करें। यह अभ्यास है। मैच में Esc से मेन्यू खोलें।',
+    ),
+    'demoVote',
+  ],
+];
+async function practice(explore = false) {
+  if (waiting) return;
+  const stamp = ++requestID;
+  waiting = true;
+  await initScene();
+  waiting = false;
+  if (stamp !== requestID || panel !== 'notice') return;
   close();
-  tut = -1;
-  S.start = Date.now();
-  S.until = Date.now() + { 4: 64, 6: 171, 8: 123 }[number] * 1000;
-  refresh(structuredClone(view(S, me)));
-  if (state.task === 3) {
-    intro();
-    race.guided = true;
+  sound.clear();
+  route = 'game';
+  touring = explore;
+  tut = touring ? -1 : 0;
+  me = choice;
+  const temp = create(choice >= 6 ? 8 : choice >= 4 ? Math.max(6, number) : number, choice);
+  begin(temp, Date.now());
+  if (touring) {
+    S = temp;
+    document.body.classList.add('touring');
+  }
+  state = view(temp, choice);
+  p = scene?.reset(me);
+  inDiscussion = true;
+  renderHUD();
+  if (touring) {
+    $('.helpKeys').textContent =
+      'WASD   Move     ·     Drag   Look     ·     F   Sit / Stand     ·     V   Camera     ·     Esc   Exit';
+    $('#hud .live').innerHTML = '<i></i> HOUSE TOUR';
+    msg(
+      say(
+        'Explore freely. Use the map to find each room.',
+        'Aaraam se ghumo. Rooms ke liye House map kholo.',
+        'आराम से घूमें। कमरों के लिए नक्शा खोलें।',
+      ),
+    );
     return;
   }
-  sound.speak(-1, 1);
+  document.body.classList.add('training');
+  lesson();
+}
+function lesson() {
+  const list = lessons(),
+    [key, h, desc, target] = list[tut];
+  const i = me === 1 ? 0 : 1;
+  if (tut === 2 && scene) {
+    p = scene.reset(me, [0, 5.81]);
+    p.yaw = 0;
+    p.third = true;
+  } else if (tut === 3 && scene) {
+    p = scene.reset(me);
+    p.third = false;
+  }
+  const old = $('#coach');
+  old?.remove();
+  const card = document.createElement('aside');
+  card.id = 'coach';
+  card.innerHTML =
+    '<div class="eyebrow">CONTROLS &nbsp; ' +
+    (tut + 1) +
+    ' / ' +
+    list.length +
+    '</div><div class="coachhead"><kbd>' +
+    key +
+    '</kbd><strong>' +
+    h +
+    '</strong></div><p>' +
+    desc +
+    '</p><div id="tryit">' +
+    (target === 'walk'
+      ? b('tryMove', 'Walk forward', 'play')
+      : target === 'demoVote'
+        ? b('demoVote', cast[i] + ' · Save', 'crown')
+        : b(
+            target,
+            h,
+            target === 'seat'
+              ? 'sofa'
+              : target === 'group'
+                ? 'chat'
+                : target === 'people'
+                  ? 'group'
+                  : target === 'jump'
+                    ? 'play'
+                    : target,
+          )) +
+    '</div><div id="coachstatus" role="status"></div>' +
+    actionrow(
+      b('exitLearn', 'Skip'),
+      tut ? b('backLearn', 'Back') : '',
+      primary('moreLearn', tut === list.length - 1 ? 'Finish' : 'Next', 'ok'),
+    );
+  document.body.append(card);
+  $$('.spot').forEach((e) => e.classList.remove('spot'));
+  const btn = $('#hud [data-a=' + target + ']');
+  if (btn) btn.classList.add('spot');
+}
+function endPractice() {
+  document.body.classList.remove('training');
+  $('#coach')?.remove();
+  store.set('trained', true);
+  inDiscussion = false;
+  home();
+  notice();
+}
+function demo(a) {
+  const status = $('#coachstatus');
+  const i = me === 1 ? 0 : 1;
+  if (a === 'exitLearn' || a === 'pause') return endPractice();
+  if (a === 'moreLearn') {
+    if (++tut >= lessons().length) return endPractice();
+    return lesson();
+  }
+  if (a === 'backLearn') {
+    tut = Math.max(0, tut - 1);
+    return lesson();
+  }
+  if (a === 'camera' && p) {
+    p.third = !p.third;
+    status.textContent = p.third ? 'Third person' : 'First person';
+  }
+  if (a === 'plan') {
+    status.textContent =
+      'Three rooms on either side of the lounge. Open the grid icon during a tour.';
+    return;
+  }
+  if (a === 'jump') jump();
+  if (a === 'tryMove' && p) {
+    scene.move(0, 1, 0.32, false);
+    status.textContent = 'Drag to look around';
+  }
+  if (a === 'seat' && p) {
+    const seat = p.seat >= 0 ? -1 : scene.seatHint(state);
+    if (seat < 0 && p.seat < 0) {
+      status.textContent = 'Move closer to the sofa';
+      return;
+    }
+    scene.sit(seat);
+    status.textContent = seat >= 0 ? 'Seated • F to stand' : 'Standing';
+  }
+  if (a === 'people' || a === 'talk')
+    $('#tryit').innerHTML =
+      b('demoChat', cast[i] + ' · Private message', 'chat') + b('demoDeal', 'Pakka', 'ok');
+  if (a === 'group' || a === 'demoChat')
+    status.textContent = (a === 'group' ? 'Group chat' : 'Only ' + cast[i]) + ' • Type, then Send';
+  if (a === 'demoDeal') status.textContent = 'Pakka offered to ' + cast[i];
+  if (a === 'demoVote')
+    $('#tryit').innerHTML = primary('demoLock', 'Confirm vote • ' + cast[i], 'ok');
+  if (a === 'demoLock') status.textContent = 'Practice vote saved • ' + cast[i] + ' +1';
+}
+function meetingIndex() {
+  return state.phase === 'final' ? 2 : state.round === 1 ? 0 : 1;
+}
+function beginTasks() {
+  inDiscussion = false;
+  if (panel === 'chat' && state.phase === 'final' && person === -1) close();
+  updateActions();
+  if (state.task === 3 && left() > 24 && self().state === 'in' && !self().done && scene && !panel)
+    intro();
+  else sound.speak(-1, 1);
+}
+async function useSeat() {
+  if (!scene || !p || panel || race?.started || self().state !== 'in' || seating) return;
+  const sit = p.seat < 0,
+    seat = sit ? scene.seatHint(state) : -1;
+  if (sit && seat < 0) return msg(L('Move closer to the front of a sofa.', 'Sofa ke saamne aao.'));
+  seating = true;
+  try {
+    await send(sit ? 'sit' : 'stand', { seat, x: p.x, z: p.z });
+    if (sit && state && self().seat !== seat) msg('This cushion is taken. Try the next one.');
+  } finally {
+    seating = false;
+  }
+}
+function floorChat() {
+  return inDiscussion && state.phase === 'final';
 }
 function renderHUD() {
   world.hidden = !scene;
@@ -844,8 +1150,11 @@ function renderHUD() {
     (state.phase === 'final' ? 'FINALE' : 'ROUND ' + state.round) +
     '</div><div id="zone">Grand lounge</div></div><div class="topclock"><div id="objective"></div><strong class="timer"></strong></div>' +
     '<div class="hright">' +
+    (touring ? '' : icon('plan', 'grid', 'House map')) +
     icon('camera', 'camera', 'Change camera (V)') +
-    icon('pause', 'pause', 'Pause / room menu') +
+    (touring
+      ? icon('endTour', 'close', 'Exit tour')
+      : icon('pause', 'pause', 'Pause / room menu')) +
     '</div>' +
     '<div class="labels">' +
     state.people
@@ -872,7 +1181,7 @@ function renderHUD() {
     ' left &nbsp; / &nbsp; ' +
     (online ? online.code : 'Solo') +
     '</small></div></div><div id="stick"><i></i></div>' +
-    '<div id="prompt"></div><div id="actions"></div><div class="helpKeys">WASD &nbsp; Move &nbsp; · &nbsp; Drag &nbsp; Look &nbsp; · &nbsp; E &nbsp; Talk &nbsp; · &nbsp; V &nbsp; Camera</div><div class="sidebuttons">' +
+    '<div id="prompt"></div><div id="actions"></div><div class="helpKeys">WASD &nbsp; Move &nbsp; · &nbsp; Drag &nbsp; Look &nbsp; · &nbsp; E &nbsp; Talk &nbsp; · &nbsp; V &nbsp; Camera &nbsp; · &nbsp; F &nbsp; Sit</div><div class="sidebuttons">' +
     icon('people', 'group', 'Housemates') +
     icon('group', 'chat', 'Group chat') +
     (online ? icon('mic', 'mic', 'Enable voice chat') : '') +
@@ -883,6 +1192,9 @@ function renderHUD() {
 function actionKey() {
   return [
     state.phase,
+    inDiscussion,
+    self().discussReady,
+    self().seat,
     self().done,
     self().locked,
     self().spent,
@@ -906,6 +1218,34 @@ function updateActions() {
   let isIn = self().state === 'in',
     f = state.phase === 'final',
     offer = state.offers.find((o) => o.to === me && !o.ok);
+  if (touring) {
+    $('#objective').textContent = 'Free exploration';
+    $('#actions').innerHTML =
+      b('plan', 'House map', 'grid') + primary('endTour', 'Back to rules', 'back');
+    return;
+  }
+  if (inDiscussion) {
+    $('#objective').textContent = f ? 'Jury discussion' : say('Discussion', 'Discussion', 'चर्चा');
+    const canReady = isIn || f || !online;
+    $('#actions').innerHTML =
+      b('replay', say('Hear host', 'Host suno', 'फिर सुनें'), 'audio') +
+      (f
+        ? primary('group', say('Talk to jury', 'Jury se baat', 'ज्यूरी से बात'), 'chat')
+        : primary(
+            'people',
+            isIn ? say('Ask for votes', 'Vote maango', 'वोट माँगें') : 'Jury lounge',
+            'group',
+          )) +
+      (isIn && offer && !f
+        ? b('talk', cast[offer.from] + ' • Pakka?', 'chat', 'offer', offer.from)
+        : '') +
+      (canReady
+        ? self().discussReady
+          ? '<span class="score">Waiting for others</span>'
+          : b('discussReady', online ? 'Ready' : 'Start task', 'ok', 'glass')
+        : '');
+    return;
+  }
   $('#objective').textContent = isIn
     ? f
       ? 'Final challenge'
@@ -917,11 +1257,19 @@ function updateActions() {
   $('#actions').innerHTML =
     proofButtons() +
     (isIn && collectible ? primary('gift', 'Use +1', 'crown') : '') +
-    (isIn && self().done && !self().locked && !f && !self().talked && !collectible && pickRival() >= 0
+    (isIn &&
+    self().done &&
+    !self().locked &&
+    !f &&
+    !self().talked &&
+    !collectible &&
+    pickRival() >= 0
       ? b('politics', L('Private talk', 'Baat karo'), 'chat', 'glass', pickRival())
       : '') +
     (isIn
-      ? (offer && !f ? b('talk', cast[offer.from] + ' • Pakka?', 'chat', 'offer', offer.from) : '') +
+      ? (offer && !f
+          ? b('talk', cast[offer.from] + ' • Pakka?', 'chat', 'offer', offer.from)
+          : '') +
         (!self().done
           ? primary('task', games[state.task], 'crown')
           : '<span class="score">Task ' + self().task + '/100</span>') +
@@ -966,7 +1314,9 @@ function renderStage() {
     const candidates = active(state).filter((p) => p.id !== me);
     ui =
       title(
-        jury ? 'Grand finale   /   Jury decision' : 'Round ' + state.round + '   /   Confession room',
+        jury
+          ? 'Grand finale   /   Jury decision'
+          : 'Round ' + state.round + '   /   Confession room',
         jury ? 'Who deserves to win?' : 'Save one housemate',
       ) +
       '<p>' +
@@ -989,7 +1339,9 @@ function renderStage() {
             '<b>' +
             cast[p.id] +
             '</b><small>' +
-            (jury ? 'FINALIST' : p.score + ' task pts' + (p.bonus ? '  +' + p.bonus + ' bonus' : '')) +
+            (jury
+              ? 'FINALIST'
+              : p.score + ' task pts' + (p.bonus ? '  +' + p.bonus + ' bonus' : '')) +
             '</small></button>',
         )
         .join('') +
@@ -1106,17 +1458,58 @@ function renderStage() {
     (ph !== 'end' ? '<strong class="timer"></strong>' : '') +
     ui +
     '</div><div class="stageTools">' +
-    (ph !== 'end' && online ? icon('group', 'chat', 'Chat') + icon('mic', 'mic', 'Voice chat') : '') +
+    (ph !== 'end' && online
+      ? icon('group', 'chat', 'Chat') + icon('mic', 'mic', 'Voice chat')
+      : '') +
     icon('pause', 'gear', 'Menu') +
     '</div></section>';
 }
 
+function floorPlan() {
+  const active =
+    Math.abs(p?.x ?? 0) < 6.62 && p?.z > 5 ? 'South sofa' : locationName(p?.x || 0, p?.z || 0);
+  const tile = (n) =>
+    '<div class="' +
+    (active === n ? 'here' : '') +
+    '">' +
+    n +
+    (active === n ? '<small>YOU</small>' : '') +
+    '</div>';
+  popup(
+    'plan',
+    title('Villa   /   Ground floor', 'House map') +
+      '<div class="floorplan">' +
+      [
+        'Moon suite',
+        'Crown stage',
+        'Kitchen',
+        'Confession room',
+        'Grand lounge',
+        'Dining room',
+        'Library',
+        'South sofa',
+        'Pool terrace',
+      ]
+        .map(tile)
+        .join('') +
+      '</div>' +
+      '<p>' +
+      L(
+        'Face the crown screen. Walk through any of the six lit doorways. Near a sofa, tap Sit or press F.',
+        'Crown screen ki taraf dekho. Dono side teen darwaaze hain. Sofa ke saamne F ya Sit dabao.',
+      ) +
+      '</p>' +
+      actionrow(primary('close', 'Back to house', 'back')),
+  );
+}
 function pause() {
   popup(
     'pause',
     title(online ? 'Live • ' + online.code : 'Episode paused', 'House menu') +
       '<p>' +
-      (online ? 'The clock is running. Room code ' + online.code + '.' : 'Resume when you are ready.') +
+      (online
+        ? 'The clock is running. Room code ' + online.code + '.'
+        : 'Resume when you are ready.') +
       '</p>' +
       '<div class="options">' +
       primary('close', 'Resume', 'play') +
@@ -1210,9 +1603,29 @@ function chat(j) {
   popup(
     'chat',
     title(
-      j === -1 ? 'Everyone on your side' : q.human ? 'Private message' : 'Private • Scripted bot',
-      j === -1 ? (self().state === 'in' ? 'House chat' : 'Jury chat') : cast[j],
+      j === -1
+        ? floorChat()
+          ? 'Visible to finalists and jury'
+          : 'Everyone on your side'
+        : q.human
+          ? 'Private message'
+          : 'Private • Scripted bot',
+      j === -1
+        ? floorChat()
+          ? 'Final discussion'
+          : self().state === 'in'
+            ? 'House chat'
+            : 'Jury chat'
+        : cast[j],
     ) +
+      (j === -1 && floorChat()
+        ? '<p>' +
+          L(
+            'Finalists, ask for their vote. Your first appeal also reaches the bot jurors.',
+            'Finalists, vote maango. Pehli appeal bot jurors bhi sunenge.',
+          ) +
+          '</p>'
+        : '') +
       '<div id="messages" aria-live="polite"></div><form id="chatForm"><input id="message" autocomplete="off" maxlength="150" placeholder="Type a message…" required>' +
       primary('send', 'Send') +
       '</form>' +
@@ -1231,7 +1644,7 @@ function fillChat() {
     (m) =>
       !blocked.has(m.i) &&
       (person === -1
-        ? m.j === -1 && m.side === self().state
+        ? m.j === -1 && m.side === (floorChat() ? 'floor' : self().state)
         : m.j !== -1 && (m.i === person || m.j === person)),
   );
   if (el.dataset.last === (rows.at(-1)?.time || 0) + '') return;
@@ -1239,7 +1652,11 @@ function fillChat() {
   const auto = el.scrollHeight - el.scrollTop < el.clientHeight + 46;
   const bot = eng()
     ? ['I’ll see how this task goes.', 'My vote is still open.', 'We’ll talk after the challenge.']
-    : ['Pehle task dekhte hain.', 'Vote abhi decide nahi kiya.', 'Challenge ke baad baat karte hain.'];
+    : [
+        'Pehle task dekhte hain.',
+        'Vote abhi decide nahi kiya.',
+        'Challenge ke baad baat karte hain.',
+      ];
   bot.push(
     ...(eng()
       ? [
@@ -1278,7 +1695,7 @@ document.addEventListener('submit', (e) => {
   let input = $('#message'),
     text = input.value.trim();
   if (!text) return;
-  send('msg', { text, target: person });
+  send('msg', { text, target: person, floor: person === -1 && floorChat() });
   input.value = '';
   input.focus();
 });
@@ -1441,7 +1858,7 @@ function camera() {
   msg(p.third ? 'Third person' : 'First person');
 }
 function jump() {
-  if (p && p.jt <= 0) p.jt = 0.69;
+  if (p && p.jt <= 0 && p.seat < 0) p.jt = 0.69;
 }
 function ready() {
   if (!self().done)
@@ -1491,6 +1908,7 @@ document.addEventListener('click', async (e) => {
   let a = btn.dataset.a,
     v = btn.dataset.v,
     i = +v;
+  if (tut >= 0) return demo(a);
   if (a === 'full') {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -1515,15 +1933,16 @@ document.addEventListener('click', async (e) => {
     if (!opts.mute) sound.start();
     return;
   }
-  if (a === 'preview') return sound.speak(-1, 0);
+  if (a === 'preview') {
+    sound.clear();
+    return sound.speak(-1, 0);
+  }
   if (a === 'home') return leave();
   if (['solo', 'friends', 'match', 'join'].includes(a)) return setup(a);
   if (a === 'size') {
     number = i;
     choice = choice >= i ? 0 : choice;
-    const t = $('#lesson')?.checked;
     choose();
-    if ($('#lesson')) $('#lesson').checked = t;
     return;
   }
   if (a === 'choose' || a === 'lang') {
@@ -1535,7 +1954,23 @@ document.addEventListener('click', async (e) => {
     $$('[data-a=' + a + ']').forEach((el) => el.classList.toggle('sel', btn === el));
     return;
   }
-  if (a === 'enter') return enter();
+  if (a === 'enter') {
+    joinCode = $('#roomkey')?.value.trim().toUpperCase() || '';
+    if (mode === 'join' && !/^[A-Z0-9]{6}$/.test(joinCode))
+      return msg('Enter your six-character room code.');
+    sound.start();
+    return notice();
+  }
+  if (a === 'edit') {
+    if (waiting) return;
+    return choose();
+  }
+  if (a === 'learn' || a === 'tour') return practice(a === 'tour');
+  if (a === 'endTour') {
+    home();
+    return notice();
+  }
+  if (a === 'confirm') return enter();
   if (a === 'resumeRoom') return resumeRoom();
   if (!state) return;
   if (a === 'copy') {
@@ -1553,14 +1988,14 @@ document.addEventListener('click', async (e) => {
     setup(again);
     return;
   }
-  if (a === 'teach') {
-    if (++tut > 3) return finishLesson();
-    return lesson();
-  }
-  if (a === 'skip') return finishLesson();
+  if (a === 'discussReady') return send('discussReady');
+  if (a === 'replay') return sound.meeting(meetingIndex());
+  if (a === 'seat') return useSeat();
+  if (a === 'plan') return floorPlan();
   if (a === 'camera') return camera();
   if (a === 'jump') return jump();
-  if (a === 'pause') return pause();
+  if (a === 'pause') return touring ? floorPlan() : pause();
+  if (touring && ['talk', 'people', 'group', 'chat'].includes(a)) return;
   if (a === 'people') return people();
   if (a === 'talk') return convo(i);
   if (a === 'group' || a === 'chat') return chat(a === 'group' ? -1 : i);
@@ -1576,20 +2011,7 @@ document.addEventListener('click', async (e) => {
     msg(cast[i] + ' muted for this episode');
     return;
   }
-  if (a === 'practice') {
-    focus = -1;
-    tut = 0;
-    return lesson();
-  }
-  if (a === 'lights') {
-    if (!online) {
-      tut = -1;
-      S.start = Date.now();
-      S.until = S.start + { 4: 64, 6: 171, 8: 123 }[number] * 1000;
-      refresh(structuredClone(view(S, me)));
-    }
-    return startStunt();
-  }
+  if (a === 'lights') return startStunt();
   if (a === 'runTo') {
     if (race) race.run = true;
     return;
@@ -1698,9 +2120,18 @@ for (let k of ['pointerup', 'pointercancel'])
       if ($('#stick i')) $('#stick i').style.transform = '';
     }
     if (look?.id === e.pointerId) {
-      if (k === 'pointerup' && look.travel < 7 && !panel && !race?.started && scene && !world.hidden) {
+      if (
+        k === 'pointerup' &&
+        look.travel < 7 &&
+        !panel &&
+        !race?.started &&
+        scene &&
+        !world.hidden
+      ) {
         const j = scene.pickActor(e.clientX, e.clientY);
-        if (j !== -1) convo(j);
+        if (tut >= 0) {
+          if (j !== -1) demo('talk');
+        } else if (j !== -1 && !touring) convo(j);
         else if (p.z > 5 && Math.cos(p.yaw) < -0.5) credits();
       }
       look = null;
@@ -1719,12 +2150,21 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') revealNow();
     return;
   }
+  if (tut >= 0 && e.key === 'Escape') {
+    endPractice();
+    return;
+  }
   if (e.key === 'Escape' && !e.repeat) {
     if (tut >= 0 || (race && !race.started && panel === 'convo')) return;
     if (panel) {
       close();
       if (route === 'home') home();
-    } else if (route === 'game') pause();
+    } else if (route === 'game') {
+      if (touring) {
+        home();
+        notice();
+      } else pause();
+    }
     return;
   }
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
@@ -1739,6 +2179,15 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
   keys.add(e.code);
   if (e.repeat) return;
+  if (tut >= 0) {
+    const a = { KeyF: 'seat', KeyE: 'people', KeyV: 'camera', Space: 'jump', KeyT: 'group' }[
+      e.code
+    ];
+    if (a) demo(a);
+    return;
+  }
+  if (e.code === 'KeyF' && !race?.started) return useSeat();
+  if (touring && ['KeyE', 'KeyT'].includes(e.code)) return floorPlan();
   if (race?.started && e.code === 'KeyE') {
     race.run = true;
     return;
@@ -1787,7 +2236,7 @@ function intro() {
   const at = state.people[j]?.pos || [0, 2.8];
   race = {
     seq: state.seq,
-    guided: tut >= 0,
+    guided: !store.get('raced', false),
     path: way,
     j,
     at: [...at],
@@ -1832,25 +2281,26 @@ function intro() {
         'Har seal ke liye E ya gold arrow dabao. Jaldi karoge toh rank badhegi. Bonus rakhna hai ya kisi ko saath lena hai, tum socho.',
       ) +
       '</p>' +
-      actionrow(
-        tut >= 0 ? b('practice', L('Practice', 'Practice')) : '',
-        primary('lights', 'Start race', 'play'),
-      ),
+      actionrow('', primary('lights', 'Start race', 'play')),
     false,
     true,
   );
-  sound.speak(j, j === -1 ? 8 : 6);
+  if (j >= 0) sound.speak(j, 6);
 }
 function startStunt() {
   if (!race || race.started || !scene) return;
   if (!p) p = scene.reset(me, online ? self().pos : undefined);
   close();
-  race.started = true;
-  p.third = true;
-  if (!online) {
-    p.x = 0;
-    p.z = 5.24;
+  if (p.seat >= 0) {
+    scene.sit(-1);
+    send('stand');
   }
+  race.started = true;
+  store.set('raced', true);
+  p.third = true;
+  p.x = 0;
+  p.z = 5.24;
+  p.vx = p.vz = 0;
   p.pitch = 0.012;
   p.yaw = Math.atan2(p.x, p.z - 0.82);
   document.body.classList.add('blackout');
@@ -1893,12 +2343,20 @@ function moveStunt(dt) {
   arrow.querySelector('small').textContent = dist.toFixed(1) + ' m';
   arrow.querySelector('strong').textContent = r.run ? L('Running', 'Daudo') : L('Run', 'Daudo');
   if (r.run) {
-    if (ax || ay || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some((k) => keys.has(k)))
+    if (
+      ax ||
+      ay ||
+      ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'].some((k) => keys.has(k))
+    )
       r.run = false;
     else {
       p.yaw += diff * (1 - Math.exp(-13 * dt));
       p.pitch += (0 - p.pitch) * 0.19;
       if (Math.abs(diff) < 0.45) scene.move(0, 1, Math.min(dt, dist / 2.61), false);
+      else {
+        p.moving = false;
+        p.vx = p.vz = 0;
+      }
     }
   }
   const times = [0, 0.24 * r.rivalTime, 0.53 * r.rivalTime, r.rivalTime],
@@ -1980,7 +2438,13 @@ function moveStunt(dt) {
       .join('');
   }
   const vs =
-    'YOU  ' + r.index + '/3   •   ' + (j < 0 ? 'HOUSE' : cast[j].toUpperCase()) + '  ' + reached + '/3';
+    'YOU  ' +
+    r.index +
+    '/3   •   ' +
+    (j < 0 ? 'HOUSE' : cast[j].toUpperCase()) +
+    '  ' +
+    reached +
+    '/3';
   if ($('#versus').textContent !== vs) $('#versus').textContent = vs;
 }
 async function finishRace(won) {
@@ -2002,7 +2466,9 @@ async function finishRace(won) {
     sealChoice(r);
   } else {
     sound.fx(-1);
-    msg(L('Time’s up. Persuade a voter to recover.', 'Waqt khatam. Ab vote ke liye kisi ko manao.'));
+    msg(
+      L('Time’s up. Persuade a voter to recover.', 'Waqt khatam. Ab vote ke liye kisi ko manao.'),
+    );
     if (r.j >= 0) politics(r.j);
   }
 }
@@ -2040,7 +2506,13 @@ function sealChoice(result = null) {
       candidates
         .sort((a, b) => (a.id === j ? -1 : b.id === j ? 1 : a.id - b.id))
         .map((q) =>
-          b('award', L('Give +1 to ', '+1 do • ') + cast[q.id], '', q.id === j ? 'offer' : '', q.id),
+          b(
+            'award',
+            L('Give +1 to ', '+1 do • ') + cast[q.id],
+            '',
+            q.id === j ? 'offer' : '',
+            q.id,
+          ),
         )
         .join('') +
       '</div>',
@@ -2260,7 +2732,7 @@ function revealNow() {
 
 function frame(t) {
   requestAnimationFrame(frame);
-  let dt = Math.min(race?.started ? 0.33 : 0.16, (t - lastFrame) / 1000);
+  let dt = Math.min(race?.started ? 0.33 : scene?.gpu ? 0.16 : 0.28, (t - lastFrame) / 1000);
   lastFrame = t;
   if (!state) return;
   if (online && !roomBusy && Date.now() >= nextSync && state.phase !== 'end') {
@@ -2286,14 +2758,21 @@ function frame(t) {
         ' s • Bots fill empty seats.';
     return;
   }
-  if (S && !pauseAt && tut === -1 && state.phase !== 'end' && Date.now() >= S.until) {
+  if (tut < 0 && !touring && inDiscussion && !pauseAt && !discussing(state, now())) beginTasks();
+  if (!touring && S && !pauseAt && tut === -1 && state.phase !== 'end' && Date.now() >= S.until) {
     tick(S, Date.now());
     refresh(structuredClone(view(S, me)));
   }
   if (t - lastTick > 200) {
     lastTick = t;
     for (let el of $$('.timer')) {
-      const tm = tut >= 0 ? Math.round((state.until - state.start) / 1000) : left();
+      if (touring || tut >= 0) {
+        el.textContent = 'Practice';
+        continue;
+      }
+      const tm = inDiscussion
+        ? Math.ceil((state.discussUntil - (pauseAt || now())) / 1000)
+        : left();
       el.textContent = time(tm);
       el.classList.toggle('urgent', tm <= 10);
     }
@@ -2306,7 +2785,9 @@ function frame(t) {
   if (!scene || !['play', 'final'].includes(state.phase)) return;
   if (!p) {
     p = scene.reset(me, online ? self().pos : undefined);
-    if (state.task === 3 && !self().done && !race && !panel && left() > 24) intro();
+    if (self().seat >= 0) scene.sit(self().seat);
+    if (!inDiscussion && state.task === 3 && !self().done && !race && !panel && left() > 24)
+      intro();
   }
   world.hidden = false;
   if (!panel) {
@@ -2314,12 +2795,18 @@ function frame(t) {
     p.jump = Math.max(0, 4.9 * p.jt * (0.69 - p.jt));
     const turn = down('ArrowLeft') - down('ArrowRight');
     p.yaw += turn * dt * 2;
-    scene.move(
-      ax + down('KeyD') - down('KeyA'),
-      ay + down('KeyW') - down('KeyS') + down('ArrowUp') - down('ArrowDown'),
-      dt,
-      keys.has('ShiftLeft') || keys.has('ShiftRight'),
-    );
+    if (
+      !race?.run ||
+      ax ||
+      ay ||
+      ['KeyD', 'KeyA', 'KeyW', 'KeyS', 'ArrowUp', 'ArrowDown'].some((k) => keys.has(k))
+    )
+      scene.move(
+        ax + down('KeyD') - down('KeyA'),
+        ay + down('KeyW') - down('KeyS') + down('ArrowUp') - down('ArrowDown'),
+        dt,
+        keys.has('ShiftLeft') || keys.has('ShiftRight'),
+      );
     if (race?.started) moveStunt(dt);
     if (p.moving && p.walk > freeze + 0.18) {
       sound.fx(0);
@@ -2329,7 +2816,7 @@ function frame(t) {
   if (t - lastDraw < (panel ? (focus >= 0 ? 45 : 165) : scene.gpu ? 14 : 37)) return;
   lastDraw = t;
   scene.render(
-    tut === 3 ? { ...state, log: [{ from: me === 1 ? 2 : 1, to: me, round: 'PRACTICE' }] } : state,
+    state,
     t / 1000,
     focus,
     sound.speaking(),
@@ -2341,7 +2828,7 @@ function frame(t) {
   nearest = -1;
   for (const q of state.people) {
     const marker = $('#m' + q.id);
-    if (!marker) continue;
+    if (!marker || touring) continue;
     const pt = scene.project(q.id);
     marker.hidden = !pt;
     if (!pt) continue;
@@ -2353,12 +2840,19 @@ function frame(t) {
       nearest = q.id;
     }
   }
-  let zone =
-    p.x > 6 ? 'Pool deck' : p.x < -6 ? 'Private wing' : p.z < -3 ? 'Crown stage' : 'Grand lounge';
+  const zone = locationName(p.x, p.z);
   if ($('#zone').textContent !== zone) $('#zone').textContent = zone;
-  let prompt = p.z > 5 && Math.cos(p.yaw) < -0.5 ? 'Developer Prince Singh' : '';
-  if ($('#prompt').textContent !== prompt)
-    $('#prompt').innerHTML = prompt ? b('credits', prompt, 'crown') : '';
+  const seat =
+    p.seat >= 0 ? 'stand' : self().state === 'in' && scene.seatHint(state) >= 0 ? 'sit' : '';
+  const prompt = seat || (p.z > 5 && Math.abs(p.x) < 6 && Math.cos(p.yaw) < -0.5 ? 'credits' : '');
+  if ($('#prompt').dataset.prompt !== prompt) {
+    $('#prompt').dataset.prompt = prompt;
+    $('#prompt').innerHTML = seat
+      ? b('seat', seat === 'sit' ? 'Sit · F' : 'Stand · F', 'sofa', 'offer')
+      : prompt
+        ? b('credits', 'Developer Prince Singh', 'crown')
+        : '';
+  }
 }
 home();
 if (

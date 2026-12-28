@@ -50,6 +50,11 @@ export function raster(canvas, scene, cam, floor, U, settings) {
     work = new Array(6).fill(null).map(() => new Float64Array(5));
   const stars = [],
     shadows = [];
+  // Keep depth, albedo and normals of the architecture until the camera or broadcast changes.
+  const shell = U.shell;
+  let still = null;
+  const staticShadows = [],
+    staticLights = [];
   function resize() {
     quality = settings.quality;
     const area =
@@ -59,8 +64,8 @@ export function raster(canvas, scene, cam, floor, U, settings) {
             ? 148000
             : 248000
           : perf
-            ? 306000
-            : 445000
+            ? 224000
+            : 398000
         : [185000, 445000, 690000, 940000][Number(quality)];
     let ratio = innerWidth / innerHeight;
     W = Math.min(innerWidth, Math.round(Math.sqrt(area * ratio)));
@@ -73,6 +78,7 @@ export function raster(canvas, scene, cam, floor, U, settings) {
     zbuf = new Float32Array(W * H);
     pix = new Uint32Array(W * H);
     norm = new Uint32Array(W * H);
+    still = null;
     image = ctx.createImageData(W, H);
     frame = new Uint32Array(image.data.buffer);
   }
@@ -86,7 +92,11 @@ export function raster(canvas, scene, cam, floor, U, settings) {
       ns = g.attributes.normal.array;
     for (let i = 0; i < count; i++) {
       if (col)
-        colors[i] = rgb(col[i * 3] * 255 + 0.5, col[i * 3 + 1] * 255 + 0.5, col[i * 3 + 2] * 255 + 0.5);
+        colors[i] = rgb(
+          col[i * 3] * 255 + 0.5,
+          col[i * 3 + 1] * 255 + 0.5,
+          col[i * 3 + 2] * 255 + 0.5,
+        );
     }
     cached = {
       colors,
@@ -142,7 +152,10 @@ export function raster(canvas, scene, cam, floor, U, settings) {
           const l1 = (x - x0) * ax + (y - y0) * ay,
             l2 = (x - x0) * bx + (y - y0) * by;
           let tx = Math.min(map.w - 1, Math.max(0, (((u0 + l1 * u1 + l2 * u2) / z) * map.w) | 0));
-          let ty = Math.min(map.h - 1, Math.max(0, ((1 - (w0 + l1 * w1 + l2 * w2) / z) * map.h) | 0));
+          let ty = Math.min(
+            map.h - 1,
+            Math.max(0, ((1 - (w0 + l1 * w1 + l2 * w2) / z) * map.h) | 0),
+          );
           color = map.data[tx + map.w * ty];
         }
         pix[off] = color;
@@ -217,6 +230,29 @@ export function raster(canvas, scene, cam, floor, U, settings) {
       return;
     }
     const g = o.geometry;
+    // Cull furniture behind the solid partitions separating the side rooms.
+    if (!o.matrixAutoUpdate) {
+      const m = o.matrixWorld.elements,
+        cx = cam.position.x,
+        cz = cam.position.z;
+      const x = m[12],
+        z = m[14];
+      if (
+        Math.abs(x) > 7.16 &&
+        Math.abs(cx) < 6.41 &&
+        Math.abs(m[0]) < 2.8 &&
+        Math.abs(m[10]) < 2.4
+      ) {
+        const f = (Math.sign(x) * 6.62 - cx) / (x - cx);
+        const at = cz + (z - cz) * f;
+        const reach =
+          Math.abs(m[10]) * 0.54 +
+          Math.abs(m[2]) * 0.54 +
+          Math.abs(m[8]) * 0.54 +
+          Math.abs((m[0] * (z - cz)) / (x - cx)) * 0.54;
+        if (Math.abs(at - Math.round(at / 5.15) * 5.15) > 1.34 + reach) return;
+      }
+    }
     if (!g.boundingSphere) g.computeBoundingSphere();
     const sphere = g.boundingSphere;
     const e = M.multiplyMatrices(cam.matrixWorldInverse, o.matrixWorld).elements,
@@ -340,17 +376,20 @@ export function raster(canvas, scene, cam, floor, U, settings) {
           ny = (((N >> 8) & 255) - 127) / 126,
           nz = (((N >> 16) & 255) - 127) / 126;
         const raw =
-          noise[(((((X + Y * 0.41) * 97) | 0) & 511) + ((((J + Y * 0.82) * 97) | 0) & 511) * 512) * 4] /
-          255;
+          noise[
+            (((((X + Y * 0.41) * 97) | 0) & 511) + ((((J + Y * 0.82) * 97) | 0) & 511) * 512) * 4
+          ] / 255;
         let r, g, b;
         if (ground) {
           zbuf[i] = Z;
           const tile =
-            Math.min(Math.abs(X * 2 - Math.round(X * 2)), Math.abs(J * 2 - Math.round(J * 2))) < 0.006;
+            Math.min(Math.abs(X * 2 - Math.round(X * 2)), Math.abs(J * 2 - Math.round(J * 2))) <
+            0.006;
           const line =
             Math.abs(Math.sqrt(X * X + (J + 2) ** 2) - 3.86) < 0.035 || Math.abs(ax - 5.53) < 0.033;
           const spot =
-            55 / (1 + (ax - 4.8) ** 2 + (az - 3) ** 2) + 88 / (1 + 0.5 * X * X + 0.34 * (J + 2) ** 2);
+            55 / (1 + (ax - 4.8) ** 2 + (az - 3) ** 2) +
+            88 / (1 + 0.5 * X * X + 0.34 * (J + 2) ** 2);
           const sky = 1 / (1 + (ax - 8) ** 2),
             sx2 = Math.max(0, Math.min(W - 1, x + (((raw - 0.5) * 3) | 0)));
           const ry2 = Math.round(2 * (hh + (F * ry) / Math.max(0.3, e[5])) - y + (raw - 0.5) * 6);
@@ -363,7 +402,7 @@ export function raster(canvas, scene, cam, floor, U, settings) {
           frame[i] = col;
           continue;
         } else {
-          let dx = (ax < 3 ? 0 : Math.sign(X) * 5.6) - X,
+          let dx = (ax < 3 ? 0 : Math.sign(X) * (ax > 7.3 ? 10.7 : 5.6)) - X,
             dy = 4.1 - Y,
             dz = (az < 2.4 ? 0 : Math.sign(J) * 4) - J;
           const len = dx * dx + dy * dy + dz * dz + 0.1;
@@ -399,9 +438,39 @@ export function raster(canvas, scene, cam, floor, U, settings) {
       resize();
     }
     stars.length = shadows.length = 0;
-    zbuf.fill(0);
-    scene.updateMatrixWorld(true);
-    scene.traverseVisible(drawMesh);
+    scene.updateMatrixWorld(false);
+    const matrix = cam.matrixWorld.elements;
+    const unchanged =
+      still &&
+      still.banner === U.screen.material.map &&
+      matrix.every((n, i) => n === still.matrix[i]);
+    if (unchanged) {
+      zbuf.set(still.depth);
+      pix.set(still.color);
+      norm.set(still.normal);
+      stars.push(...staticLights);
+      shadows.push(...staticShadows);
+    } else {
+      zbuf.fill(0);
+      shell.traverseVisible(drawMesh);
+      if (!racing && !p.moving) {
+        still ??= {
+          matrix: [],
+          depth: new Float32Array(zbuf.length),
+          color: new Uint32Array(pix.length),
+          normal: new Uint32Array(norm.length),
+        };
+        still.depth.set(zbuf);
+        still.color.set(pix);
+        still.normal.set(norm);
+        still.matrix = matrix.slice();
+        still.banner = U.screen.material.map;
+        staticLights.length = staticShadows.length = 0;
+        staticLights.push(...stars);
+        staticShadows.push(...shadows);
+      }
+    }
+    for (const o of scene.children) if (o !== shell) o.traverseVisible(drawMesh);
     shade(run.race, t);
     ctx.putImageData(image, 0, 0);
     for (let sh of shadows) {

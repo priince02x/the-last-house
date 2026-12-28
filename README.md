@@ -12,13 +12,11 @@ Win challenges and make risky deals inside a 3D villa. The housemates you vote o
 
 ## Play
 
-Open the link on a desktop browser. No account, download or purchase is required. Choose **Play solo** for a tutorial and a four-minute episode against three bots. Hindi, Hinglish and English are available for the host, featured lines and subtitles. Menus are in English.
+On a desktop browser, choose **Play solo**, pick a character and select 4, 6 or 8 housemates. The host, rules, tutorial and featured dialogue support Hindi, Hinglish and English. Most controls are labelled in English. Use **Continue to rules** for the scoring and selection process. Choose **Controls tutorial** to practise in seven steps, or **Explore villa** to walk freely without starting a match.
 
-| Cast | Maximum match time | Format |
-| --- | --- | --- |
-| 4 | 4 min | 2 rounds and a 60-second finale |
-| 6 | 17 min | 4 rounds and a 3-minute finale |
-| 8 | 19 min | 6 rounds and a 3-minute finale |
+Each round opens with a discussion. Ask for votes, then start the challenge. In multiplayer, the challenge opens when everyone eligible is ready or the discussion clock runs out. In the finale, the group discussion is shared with the jury. Private messages stay between the original participants. A finalist's first appeal gives a small trust boost with bot jurors.
+
+Across the grand lounge, six doorways lead to the Moon suite, confession room, library, kitchen, dining room and pool terrace. The grid icon shows your location. Use F near a free cushion to sit or stand. V switches between the seated camera and a first-person view.
 
 Choose **Play with friends** to start a room or enter a code. Share the invite before starting. Unfilled seats become bots. **Play online** looks for an open room in the selected language and size, then starts after 25 seconds or when full. Refresh the same tab and use Resume to return to an active room.
 
@@ -26,7 +24,7 @@ Choose **Play with friends** to start a room or enter a code. Share the invite b
 
 In the first round you have 22 seconds to grab three gold seals inside the villa. On desktop, run using WASD and Shift, or press E once for each seal. Tap the gold arrow for the same assistance on a touchscreen. Jump over the red sweep with Space or the jump button. A hit costs seven challenge points before the completion floor. Finishing all three seals guarantees a score of at least 65 and unlocks one extra strength point. Keep it or give it to another contestant. A bot will remember your choice when voting. The route and the featured rival vary between episodes. In a full room the race is against the clock. Each human runs their own timed challenge.
 
-Select a bot for a private talk once per round. Hear them out, offer to make the final together or try a bluff. A failed bluff is revealed to the house. The visible trust meter reflects how that bot feels about you. Secret ballots remain private. In guided solo, Practice lets you rehearse a broken promise before the first challenge.
+Select a bot for a private talk once per round. Hear them out, offer to make the final together or try a bluff. A failed bluff is revealed to the house. The visible trust meter reflects how that bot feels about you. Secret ballots remain private.
 
 ## How to win
 
@@ -43,6 +41,8 @@ Select a bot for a private talk once per round. Hear them out, offer to make the
 | Run, jump | Shift, Space |
 | Go to the next seal in Blackout | E or gold arrow |
 | Switch camera | V |
+| Sit or stand | F or the button near a sofa |
+| Open the map | Grid icon |
 | Talk | Click a contestant or name, E, or the housemate list |
 | Chat | Private message for a selected player, T for group chat |
 | Voice | Mic icon or M in an online room |
@@ -62,7 +62,7 @@ Open [localhost](http://127.0.0.1:8080/). No dependency installation or service 
 - **public/** contains the client, villa, animation, renderer, audio, fonts and game assets. The renderer selects WebGL2 or a CPU triangle rasterizer. Lower the graphics quality for slower hardware.
 - **lib/house.mjs** contains the shared rules. Keep **public/house.mjs** in sync. The tests check the two files match.
 - **app/** and **db/** contain the hosted page, worker endpoint and room schema. **drizzle/** contains the SQLite migration. The standalone **rooms.mjs** is the JavaScript equivalent of the hosted handler with the database passed in. **server.mjs** provides the local HTTP and SQLite adapters.
-- **test.mjs** covers 1,050 match simulations, scoring, jury, proof, chat filtering, seal transfers, exposed bluffs and the 123 dialogue clips. **test-rooms.mjs** exercises the HTTP server with independent seats and verifies host permissions, private pitches, bonus transfers, direct messages, signal delivery and language matching.
+- **test.mjs** covers 1,050 match simulations, scoring, jury, proof, chat filtering, seal transfers, exposed bluffs and the 132 dialogue clips. **test-villa.mjs** checks doorway traversal and access to 29 seats. **test-audio.mjs** checks speech sequencing and music levels. **test-rooms.mjs** exercises the HTTP server with independent seats and verifies host permissions, private pitches, bonus transfers, direct messages, signal delivery and language matching.
 
 ## Privacy and limits
 

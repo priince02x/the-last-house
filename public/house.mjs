@@ -70,6 +70,43 @@ function phase(s, mode, now, time) {
   s.start = now;
   s.people.forEach((p) => (p.locked = false));
 }
+export const discussing = (s, now) =>
+  ['play', 'final'].includes(s.phase) && now < (s.discussUntil || 0);
+export const rooms = [
+  ['Moon suite', 'Confession room', 'Library'],
+  ['Kitchen', 'Dining room', 'Pool terrace'],
+];
+export function locationName(x, z) {
+  if (Math.abs(x) < 6.62) return z < -3 ? 'Crown stage' : 'Grand lounge';
+  return rooms[+(x > 0)][z < -2.3 ? 0 : z > 2.3 ? 2 : 1];
+}
+// World-space positions of the cushions and the clear patch of floor in front of each.
+export const sofas = [
+  [0, -5.99, 7, 0],
+  [0, 6.97, 5, Math.PI],
+  [-13.35, 0, 3, Math.PI / 2],
+  [-13.28, 5.2, 4, Math.PI / 2],
+  [13.36, 0, 4, -Math.PI / 2],
+  [8.61, 7.28, 3, Math.PI],
+  [-8.56, -7.31, 3, 0],
+];
+export const seats = sofas.flatMap(([x, z, count, yaw]) =>
+  Array.from({ length: count }, (_, i) => {
+    const offset = (i - (count - 1) * 0.5) * 0.84,
+      sin = Math.sin(yaw),
+      cos = Math.cos(yaw);
+    const at = (depth) => [x + offset * cos + depth * sin, z - offset * sin + depth * cos];
+    return { pos: at(0.17), exit: at(1.1), yaw };
+  }),
+);
+export function nearSeat(seat, x, z) {
+  if (!seat) return false;
+  const [a, b] = seat.exit;
+  return (
+    Math.hypot(a - x, b - z) < 1.12 &&
+    (x - seat.pos[0]) * Math.sin(seat.yaw) + (z - seat.pos[1]) * Math.cos(seat.yaw) > 0.45
+  );
+}
 export function begin(s, now) {
   s.round++;
   s.ballots = {};
@@ -84,6 +121,9 @@ export function begin(s, now) {
   s.level = Math.floor(pick(s, 7, 8) * 999999);
   s.people.forEach((p) => {
     p.pos = marks[p.id];
+    p.seat = -1;
+    p.discussReady = false;
+    p.plea = false;
     p.bonus = 0;
     p.spent = false;
     p.talked = false;
@@ -91,10 +131,13 @@ export function begin(s, now) {
     p.done = false;
   });
   phase(s, final ? 'final' : 'play', now, final ? (s.n === 4 ? 36 : 130) : modes[s.n][0]);
+  s.discussUntil = now + (s.n === 4 ? (final ? 15 : 23) : 35) * 1000;
   for (const p of active(s))
     if (!p.human) {
       p.task =
-        s.task === 3 ? sealScore(rivalTime(s.level, p.id)) : 30 + Math.floor(pick(s, p.id, 45) * 55);
+        s.task === 3
+          ? sealScore(rivalTime(s.level, p.id))
+          : 30 + Math.floor(pick(s, p.id, 45) * 55);
       p.done = true;
     }
   if (!final) {
@@ -209,9 +252,11 @@ export function tick(s, now) {
     advance(s, now);
     return;
   }
-  if (now - s.start < 1200) return;
+  if (discussing(s, now) || now - s.start < 1200) return;
   if (s.phase === 'vote' || s.phase === 'jury') {
-    const pending = s.people.filter((p) => p.human && p.state === (s.phase === 'jury' ? 'out' : 'in'));
+    const pending = s.people.filter(
+      (p) => p.human && p.state === (s.phase === 'jury' ? 'out' : 'in'),
+    );
     if (pending.length && pending.every((p) => p.locked)) advance(s, now);
   }
   if (
@@ -242,6 +287,19 @@ export function action(s, i, a, now = Date.now()) {
     j = Number(a.target),
     q = s.people[j];
   if (!p?.human || !a || a.seq !== s.seq) return;
+  const discussion = discussing(s, now);
+  if (discussion && ['task', 'seal', 'ready', 'next'].includes(a.kind)) return;
+  if (discussion && a.kind === 'discussReady' && p.state !== 'dq') {
+    if (p.state === 'in' || s.phase === 'final' || !s.online) p.discussReady = true;
+    if (
+      !s.online ||
+      s.people
+        .filter((t) => t.human && (t.state === 'in' || (s.phase === 'final' && t.state === 'out')))
+        .every((t) => t.discussReady)
+    )
+      s.discussUntil = 0;
+    return;
+  }
   if (a.kind === 'start' && i === s.host && s.phase === 'lobby') begin(s, now);
   else if (a.kind === 'next' && !s.online) advance(s, now);
   else if (a.kind === 'air' && p.state !== 'dq' && s.phase !== 'end')
@@ -259,7 +317,15 @@ export function action(s, i, a, now = Date.now()) {
       .trim()
       .slice(0, 150);
     if (!msg || s.msgs.some((m) => m.i === i && now - m.time < 550)) return;
-    s.msgs.push({ i, j, msg, time: now, side: p.state });
+    // A separate public channel is open to both finalists and jurors during their closing arguments.
+    const joint = j === -1 && s.phase === 'final' && discussion && a.floor === true;
+    if (j === -1 && a.floor === true && !joint) return;
+    s.msgs.push({ i, j, msg, time: now, side: joint ? 'floor' : p.state });
+    if (joint && p.state === 'in' && !p.plea) {
+      p.plea = true;
+      for (const juror of s.people)
+        if (juror.state === 'out' && !juror.human) s.trust[juror.id][i] += 0.75;
+    }
     if (q && !q.human)
       s.msgs.push({
         i: j,
@@ -292,12 +358,29 @@ export function action(s, i, a, now = Date.now()) {
     p.locked = true;
     if (!s.online) advance(s, now);
   } else if (p.state === 'in') {
+    if (['play', 'final'].includes(s.phase)) {
+      if (
+        a.kind === 'sit' &&
+        !(p.seat >= 0) &&
+        Number.isInteger(a.seat) &&
+        nearSeat(seats[a.seat], a.x, a.z) &&
+        !s.people.some((o) => o.seat === a.seat && o.state === 'in')
+      ) {
+        p.seat = a.seat;
+        p.pos = seats[p.seat].pos;
+      }
+      if (a.kind === 'stand' && p.seat >= 0) {
+        p.pos = seats[p.seat].exit;
+        p.seat = -1;
+      }
+    }
     if (
       a.kind === 'position' &&
+      !(p.seat >= 0) &&
       ['play', 'final'].includes(s.phase) &&
       Number.isFinite(a.x + a.z) &&
-      Math.abs(a.x) < 12 &&
-      Math.abs(a.z) < 12
+      Math.abs(a.x) < 14.5 &&
+      Math.abs(a.z) < 8.1
     )
       p.pos = [a.x, a.z];
     if (
@@ -372,13 +455,21 @@ export function view(s, i) {
   return {
     ...data,
     you: i,
-    mood: s.people.map((p) => (p.human ? 0 : Math.round(Math.min(5, Math.max(-5, s.trust[p.id][i]))))),
+    mood: s.people.map((p) =>
+      p.human ? 0 : Math.round(Math.min(5, Math.max(-5, s.trust[p.id][i]))),
+    ),
     moves: (moves || []).filter((a) => a.from === i || (a.style === 'bluff' && !a.success)),
     choice: ballots[i],
     people: s.people.map((p) =>
       p.id !== i && ['play', 'final'].includes(s.phase) ? { ...p, task: 0 } : p,
     ),
-    msgs: s.msgs.filter((m) => m.i === i || m.j === i || (m.j === -1 && m.side === s.people[i].state)),
+    msgs: s.msgs.filter(
+      (m) =>
+        m.i === i ||
+        m.j === i ||
+        (m.j === -1 &&
+          (m.side === s.people[i].state || (m.side === 'floor' && s.people[i].state !== 'dq'))),
+    ),
     proof: s.proof.filter((f) => f.public || f.to === i),
     offers: s.offers.filter((o) => o.to === i || o.from === i),
   };

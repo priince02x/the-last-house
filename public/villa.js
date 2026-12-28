@@ -1,6 +1,7 @@
 import * as T from './lib/three.module.min.js';
 import { raster } from './software.js';
-import { marks, cast } from './house.mjs';
+import { marks, cast, sofas, seats, nearSeat } from './house.mjs';
+import { furnish } from './rooms.js';
 const PI = Math.PI,
   V = T.Vector3,
   d = (a, b) => Math.hypot(a, b),
@@ -75,7 +76,18 @@ export function makeVilla(canvas, options, brand) {
     part(sph, c, x, y, z, w, h, b, yaw, rx, rz);
   const tube = (x, y, z, r, h, c) => part(cyl, c, x, y, z, r, h, r);
   const ring = (x, y, z, r, b, c, a = PI / 2) =>
-    part(new T.TorusGeometry(r, b, gl ? 6 : 4, gl ? 56 : r > 1.5 ? 42 : 20), c, x, y, z, 1, 1, 1, 0, a);
+    part(
+      new T.TorusGeometry(r, b, gl ? 6 : 4, gl ? 56 : r > 1.5 ? 42 : 20),
+      c,
+      x,
+      y,
+      z,
+      1,
+      1,
+      1,
+      0,
+      a,
+    );
   function texture(w, h, fn) {
     let el = document.createElement('canvas');
     el.width = w;
@@ -159,7 +171,7 @@ export function makeVilla(canvas, options, brand) {
     0,
     0,
     0,
-    24,
+    32,
     24,
     1,
     0,
@@ -196,9 +208,7 @@ export function makeVilla(canvas, options, brand) {
   box(0, 3.7, 8.35, 22, 7.4, 0.28, wine);
   box(0, 7.36, 0, 22, 0.16, 17, dark);
   for (let sign of [-1, 1]) {
-    box(sign * 10.55, 3.7, 0, 0.22, 7.4, 17, sign > 0 ? 0x173248 : wood);
-    for (let z = -8; z <= 8; z += 0.49) box(sign * 10.35, 3.7, z, 0.08, 7.35, 0.045, brass);
-    for (let j = 0; j < 46; j++)
+    for (let j = 0; j < 29; j++)
       box(sign * (j * 0.228), 3.64, -8.1, 0.056, 7.27, 0.15, j % 5 ? 0x643823 : gold);
     for (let z of [-6.8, -2.3, 2.3, 6.8]) {
       let x = sign * 6.62;
@@ -221,7 +231,6 @@ export function makeVilla(canvas, options, brand) {
     }
     for (let y of [0.07, 3.62, 3.75, 6.88, 7.16]) {
       box(0, y, sign * 8.07, 21, 0.06, 0.14, '#ffd38b');
-      box(sign * 10.25, y, 0, 0.1, 0.055, 16, '#ffb980');
     }
     for (let j = 0; j < 3; j++) box(sign * (1 + j * 2.55), 7.21, 0, 0.07, 0.08, 16, '#ffdb9e');
     for (let j = 0; j < 19; j++) {
@@ -231,15 +240,11 @@ export function makeVilla(canvas, options, brand) {
     box(sign * 8.38, 3.77, 0, 4.03, 0.19, 16, dark);
     box(sign * 6.39, 4.86, 0, 0.09, 0.1, 16, gold);
     box(sign * 6.4, 3.82, 0, 0.054, 0.042, 16, '#ffb362');
-    for (let i = 0; i < 12; i++) {
-      const x = sign * (3.47 + i * 0.205),
-        h = 0.19 * (i + 1);
-      box(x, h / 2, -6.57, 0.212, h, 2.76, wood);
-      box(x, h, -6.57, 0.22, 0.035, 2.79, '#ffca7a');
-      tube(x, h + 0.45, -5.22, 0.021, 0.9, gold);
-      ball(x, h + 0.9, -5.22, 0.05, 0.05, 0.05, gold);
+    for (let j = 0; j < 6; j++) {
+      let x = sign * (3.96 + j * 0.32);
+      box(x, 1.83, -7.8, 0.29, 3.66, 0.37, wood);
+      box(x, 1.75, -7.59, 0.044, 3.5, 0.05, '#ffbd69');
     }
-    block(sign * 4.66, -6.57, 2.5, 2.76);
   }
   for (let i = -11; i <= 11; i++) {
     const a = i * 0.112;
@@ -297,8 +302,6 @@ export function makeVilla(canvas, options, brand) {
     'IG @priince_singh   YT @TechKaPech',
     'GitHub · LinkedIn · X   @priince02x',
   );
-  panel(-10.18, 2.4, 0, 4, 1.06, PI / 2, 'CONFESSION', 'R O O M');
-  panel(10.18, 2.4, 0, 4, 1.06, -PI / 2, 'THE POOL', 'N I G H T   S W I M');
   for (let j = 0; j < 3; j++) {
     ring(0, 6.81 - j * 0.21, -1.25, 4.4 - j * 0.68, 0.08, gold);
     ring(0, 6.7 - j * 0.21, -1.25, 4.4 - j * 0.68, 0.035, '#fff2c8');
@@ -372,8 +375,6 @@ export function makeVilla(canvas, options, brand) {
         box(p, 0.717, -0.369, 0.83, 0.73, 0.245, velvet, 0, -0.16);
         for (let j = -2; j <= 2; j++)
           box(p + j * 0.149, 0.78, -0.235, 0.026, 0.54, 0.032, wine, 0, -0.16);
-        if (!(i % 2))
-          box(p + 0.07, 0.763, -0.032, 0.465, 0.437, 0.166, i % 4 ? gold : 0xc76f52, 0.15, -0.28, 0.15);
       }
       for (let k of [-1, 1]) box((w / 2 + 0.045) * k, 0.486, 0, 0.18, 0.63, 0.98, velvet);
       shadow(0, 0, w + 1.74, 2.14);
@@ -381,12 +382,9 @@ export function makeVilla(canvas, options, brand) {
     const sideways = Math.abs(Math.sin(a)) > 0.5;
     block(x, z, sideways ? 1.09 : n * 0.84 + 0.25, sideways ? n * 0.84 + 0.25 : 1.09);
   }
-  sofa(0, -5.99, 7);
-  sofa(-5.62, -1, 4, PI / 2);
-  sofa(5.62, -1, 4, -PI / 2);
-  sofa(0, 6.97, 5, PI);
+  for (const row of sofas) sofa(...row);
   for (let s of [-1, 1]) {
-    for (let z of [4.53, -4.2]) {
+    for (let z of [3.14, -3.2]) {
       let x = s * 5.99;
       shadow(x, z, 2, 1.55);
       block(x, z, 0.65, 0.65);
@@ -419,29 +417,52 @@ export function makeVilla(canvas, options, brand) {
       box(x - 0.31, 2.35, 7.8, 0.044, 3.75, 0.07, '#ffab65');
     }
   }
-  box(8.71, 0.024, 0, 2.64, 0.045, 10.6, 0x119bae);
-  block(8.71, 0, 2.5, 10.4);
-  for (let s of [-1, 1]) box(8.71 + s * 1.37, 0.064, 0, 0.07, 0.055, 10.64, '#60eaff');
-  for (let i = 0; i < 75; i++) {
-    let x = 7.65 + Math.random() * 2.02;
-    box(
-      x,
-      0.052,
-      Math.random() * 10 - 5,
-      0.03,
-      0.012,
-      Math.random() * 0.49,
-      i % 3 ? 0x38a0c4 : '#5fddff',
-    );
+  furnish({ box, ball, ring, tube, block, panel, shadow, glow });
+  const valid = (x, z) =>
+    Math.abs(x) < 13.98 &&
+    Math.abs(z) < 7.81 &&
+    !blockers.some(([a, b, w, h]) => Math.abs(x - a) < w + 0.225 && Math.abs(z - b) < h + 0.225);
+  function clearPath(x, z, u, v) {
+    const count = Math.ceil(Math.hypot(u - x, v - z) / 0.11);
+    for (let i = 1; i < count; i++)
+      if (!valid(x + ((u - x) * i) / count, z + ((v - z) * i) / count)) return false;
+    return true;
   }
-  for (let z of [-5, 5]) {
-    box(-8.9, 0.303, z, 2.4, 0.606, 3.43, wood);
-    box(-8.9, 0.656, z, 2.41, 0.22, 3.36, ivory);
-    box(-8.9, 0.797, z - 0.55, 2.47, 0.13, 2.17, wine);
-    for (let j of [-1, 1]) box(-8.9 + j * 0.555, 0.84, z + 1.1, 1, 0.16, 0.65, ivory);
-    block(-8.9, z, 2.4, 3.43);
+  function seatHint(state) {
+    if (!p || p.jt > 0) return -1;
+    let index = -1,
+      best = Infinity;
+    seats.forEach((seat, i) => {
+      if (!nearSeat(seat, p.x, p.z) || state.people.some((q) => q.state === 'in' && q.seat === i))
+        return;
+      const [x, z] = seat.exit,
+        dist = Math.hypot(p.x - x, p.z - z);
+      if (dist < best && clearPath(p.x, p.z, x, z)) {
+        index = i;
+        best = dist;
+      }
+    });
+    return index;
   }
-  sofa(-9.34, 0, 3, PI / 2);
+  function sit(index) {
+    const before = seats[p.seat],
+      seat = seats[index];
+    if (index === p.seat) return;
+    if (seat) {
+      [p.x, p.z] = seat.pos;
+      p.seatView = p.third;
+      p.third = true;
+      p.yaw = seat.yaw + PI;
+      p.pitch = -0.095;
+      p.vx = p.vz = p.jt = p.jump = 0;
+      p.moving = false;
+    } else if (before) {
+      [p.x, p.z] = before.exit;
+      p.third = p.seatView;
+      p.yaw = before.yaw + PI;
+    }
+    p.seat = index;
+  }
 
   // Rounded ring profiles form the fitted clothing and articulated limbs.
   const atlas = ['cast', 'cast2'].map((k) => {
@@ -483,7 +504,9 @@ export function makeVilla(canvas, options, brand) {
   }
   group = scene;
   function actor(i) {
-    const coat = [0x626145, 0xa8122b, 0x323c63, 0x146962, 0x383744, 0xcf8c23, 0xe2cfac, 0xb58cce][i],
+    const coat = [0x626145, 0xa8122b, 0x323c63, 0x146962, 0x383744, 0xcf8c23, 0xe2cfac, 0xb58cce][
+        i
+      ],
       pants = [0x28212a, 0x3b1628, 0x293351, 0x131b21][i % 4],
       skin = [0xb76b46, 0xc2815a, 0xb37656, 0xaa633c, 0x955130, 0xc37a55, 0xa96249, 0x82442c][i],
       hair = 0x23141a;
@@ -563,7 +586,8 @@ export function makeVilla(canvas, options, brand) {
           for (let s of [-1, 1])
             box(s * 0.081, 0.39, 0.14, 0.05, 0.224, 0.02, coat, 0, -0.146, -s * 0.34);
         }
-        for (let k = 0; k < 4; k++) ball(0.008, 0.039 + k * 0.055, 0.146, 0.008, 0.008, 0.007, brass);
+        for (let k = 0; k < 4; k++)
+          ball(0.008, 0.039 + k * 0.055, 0.146, 0.008, 0.008, 0.007, brass);
         // Lapels, shirt collar and an embroidered shoulder strap.
         for (let s of [-1, 1]) {
           box(
@@ -619,7 +643,15 @@ export function makeVilla(canvas, options, brand) {
 
                   ball(0.071 * s, -0.563, 0.12, 0.047, 0.089, 0.057, skin, 0, -0.18);
                   for (let f = 0; f < 4; f++)
-                    ball(0.067 * s, -0.627, 0.098 + f * 0.02, 0.018, 0.047 - f * 0.002, 0.014, skin);
+                    ball(
+                      0.067 * s,
+                      -0.627,
+                      0.098 + f * 0.02,
+                      0.018,
+                      0.047 - f * 0.002,
+                      0.014,
+                      skin,
+                    );
                   ball(0.038 * s, -0.564, 0.165, 0.022, 0.05, 0.025, skin, 0, -0.41, -s * 0.4);
                   if (s === -1) tube(0.071 * s, -0.476, 0.1, 0.065, 0.042, gold);
                 });
@@ -750,7 +782,8 @@ export function makeVilla(canvas, options, brand) {
   for (const actor of actors) {
     actor.details = [];
     actor.body.traverse((o) => {
-      if (!o.isMesh || o.material.transparent || o.geometry.attributes.position === actor.face) return;
+      if (!o.isMesh || o.material.transparent || o.geometry.attributes.position === actor.face)
+        return;
       if (o.scale.x < 0.049 && o.scale.y < 0.095 && o.scale.z < 0.067) actor.details.push(o);
     });
   }
@@ -829,10 +862,13 @@ export function makeVilla(canvas, options, brand) {
     [0, 2.5, -3.57, 0xffb553, 54],
     [6, 3, -3, 0xff304a, 43],
     [-5, 3, 1, 0xff7152, 51],
-    [8, 2, 0.5, 0x52c6ff, 70],
+    [10.2, 2.74, 4.7, 0x52c6ff, 42],
+    [-10.66, 2.9, 0, 0xff906b, 47],
+    [10.8, 3, -3, 0xffdfa0, 52],
     [0, 3, 6, 0xff9e49, 48],
   ];
-  for (let [x, y, z, color, power] of lights) create(new T.PointLight(color, power, 11, 1.86), x, y, z);
+  for (let [x, y, z, color, power] of lights)
+    create(new T.PointLight(color, power, 11, 1.86), x, y, z);
   if (gl) {
     gl.shadowMap.enabled = true;
     gl.shadowMap.type = T.PCFSoftShadowMap;
@@ -862,7 +898,14 @@ export function makeVilla(canvas, options, brand) {
   }
   const cpu = gl
     ? null
-    : raster(canvas, scene, cam, floor, { dirt: { value: { image: { data: rnd } } } }, options);
+    : raster(
+        canvas,
+        scene,
+        cam,
+        floor,
+        { shell: staticSet, screen: tv, dirt: { value: { image: { data: rnd } } } },
+        options,
+      );
   const marker = new V();
   let p,
     lastTime = 0,
@@ -875,6 +918,10 @@ export function makeVilla(canvas, options, brand) {
       x,
       z,
       height: 1.61,
+      seat: -1,
+      vx: 0,
+      vz: 0,
+      blend: 0,
       yaw: pos ? Math.atan2(x, z + 1) : 0,
       pitch: -0.065,
       walk: 0,
@@ -901,26 +948,37 @@ export function makeVilla(canvas, options, brand) {
     }
   }
   function move(lateral, thrust, dt, run) {
-    const f = Math.hypot(lateral, thrust),
-      step = ((run ? 4.55 : 2.61) * dt) / Math.max(1, f);
-    const dx = (Math.cos(p.yaw) * lateral - Math.sin(p.yaw) * thrust) * step,
-      dz = (-Math.sin(p.yaw) * lateral - Math.cos(p.yaw) * thrust) * step;
-    const valid = (x, z) =>
-      Math.abs(x) < 9.86 &&
-      Math.abs(z) < 7.54 &&
-      !blockers.some(([a, b, w, h]) => Math.abs(x - a) < w + 0.205 && Math.abs(z - b) < h + 0.205);
+    if (p.seat >= 0) return;
+    const f = Math.hypot(lateral, thrust);
+    const speed = (run ? 4.55 : 2.61) / Math.max(1, f);
+    const smooth = options.motion ? 1 : 1 - Math.exp(-dt * (f ? 15 : 23));
+    p.vx += ((Math.cos(p.yaw) * lateral - Math.sin(p.yaw) * thrust) * speed - p.vx) * smooth;
+    p.vz += ((-Math.sin(p.yaw) * lateral - Math.cos(p.yaw) * thrust) * speed - p.vz) * smooth;
+    const dx = p.vx * dt,
+      dz = p.vz * dt,
+      step = Math.hypot(dx, dz);
     const startX = p.x,
       startZ = p.z,
       steps = Math.max(1, Math.ceil(step / 0.2));
-    if (f > 0.02)
+    if (step > 0.00005)
       for (let n = 0; n < steps; n++) {
         if (valid(p.x + dx / steps, p.z)) p.x += dx / steps;
         if (valid(p.x, p.z + dz / steps)) p.z += dz / steps;
       }
     const travel = Math.hypot(p.x - startX, p.z - startZ);
     p.moving = travel > 0.0001;
-    p.walk += travel * 3.78;
+    p.walk += travel * (run ? 3.36 : 4.36);
   }
+  const paths = [
+    [1.41, 0.5],
+    [1.83, -0.87],
+    [-1.68, 0.77],
+    [0.74, 1.56],
+    [0.37, 2.08],
+    [-1.48, 1],
+    [-1.25, 1.23],
+    [0.7, -1.3],
+  ];
   function render(s, time, focus = -1, speaking = -1, race = null, voice = 0) {
     seal.visible = !!race;
     laser.visible = !!race?.beam;
@@ -948,36 +1006,65 @@ export function makeVilla(canvas, options, brand) {
     lastTime = time;
     const ease = 1 - Math.exp(-dt * 6);
 
-    const bob = options.motion ? 0 : Math.sin(p.walk * 2) * 0.023;
+    const blend = 1 - Math.exp(-dt * 10);
+    p.blend += ((p.moving ? 1 : 0) - p.blend) * blend;
+    p.sit = (p.sit || 0) + ((p.seat >= 0 ? 1 : 0) - (p.sit || 0)) * (options.motion ? 1 : blend);
+    if (p.blend < 0.002) p.blend = 0;
+    if (p.sit < 0.002) p.sit = 0;
+    else if (p.sit > 0.998) p.sit = 1;
+    const bob = options.motion ? 0 : Math.sin(p.walk * 2) * 0.018 * p.blend;
     for (let id = 0; id < actors.length; id++) {
       const a = actors[id],
         r = s.people[id],
         own = p.id === id;
-      a.body.visible = !!r && (r.state === 'in' || id === focus) && (!own || p.third || focus === id);
+      a.body.visible =
+        !!r && (r.state === 'in' || id === focus) && (!own || p.third || focus === id);
       if (!a.body.visible) continue;
       const racing = race?.j === id && race.opponent;
       const target = own ? [p.x, p.z] : racing || r.pos;
-      const drift =
-        !r.human && !options.motion && !racing && focus !== id
-          ? Math.max(-1, Math.min(1, Math.sin(time * 0.225 + id * 7.14) * 3.8))
-          : 0;
-      const offx = drift * (id === 4 || id === 5 ? 0.34 : 0.86);
-      const dx = target[0] + offx - a.body.position.x,
-        dz = target[1] + (id % 2 ? 0.47 : -0.55) * drift - a.body.position.z;
-      let dist = d(dx, dz),
-        walk = own ? p.moving : dist > (racing ? 0.071 : 0.21);
-      const ang = own
-        ? p.yaw + PI
-        : walk
-          ? Math.atan2(dx, dz)
-          : Math.atan2(p.x - a.body.position.x, p.z - a.body.position.z);
-      a.body.rotation.y = own
-        ? ang
-        : a.body.rotation.y +
-          ease * Math.atan2(Math.sin(ang - a.body.rotation.y), Math.cos(ang - a.body.rotation.y));
-      a.body.position.x += dx * (own ? 1 : ease);
-      a.body.position.z += dz * (own ? 1 : ease);
-      a.body.position.y = own ? p.jump : 0;
+      const seat = seats[own ? p.seat : r.seat],
+        seated = !!seat;
+      const sit = (a.sit =
+        (a.sit || 0) + ((seated ? 1 : 0) - (a.sit || 0)) * (options.motion ? 1 : blend));
+      const roaming =
+        !seated && !r.human && !options.motion && !racing && focus !== id && speaking !== id;
+      const clock = (time + id * 3.93) % 15,
+        t = clamp((clock - 3) / 2, 0, 1) - clamp((clock - 10) / 2, 0, 1);
+      const stride = roaming ? t * t * (3 - 2 * t) : 0;
+      const offset = paths[id];
+      const tx = target[0] + offset[0] * stride,
+        tz = target[1] + offset[1] * stride;
+      const b = a.body.position,
+        dx = tx - b.x,
+        dz = tz - b.z,
+        dist = d(dx, dz);
+      const fraction =
+        own || dist > 5.5
+          ? 1
+          : Math.min(ease, (dt * (racing ? 6.4 : r.human ? 4.85 : 1.39)) / Math.max(0.001, dist));
+      const speed = own
+        ? p.moving
+          ? Math.min(4.6, d(p.vx, p.vz))
+          : 0
+        : fraction === 1
+          ? 0
+          : (dist * fraction) / Math.max(0.001, dt);
+      const walk = speed > 0.125 && !seated;
+      const facing = own && walk ? Math.atan2(p.vx, p.vz) : p.yaw + PI;
+      const ang = seated
+        ? seat.yaw
+        : own
+          ? facing
+          : walk
+            ? Math.atan2(dx, dz)
+            : Math.atan2(p.x - b.x, p.z - b.z);
+      const turn = Math.atan2(Math.sin(ang - a.body.rotation.y), Math.cos(ang - a.body.rotation.y));
+      a.body.rotation.y += turn * (options.motion ? 1 : own ? blend : ease);
+      b.x += dx * fraction;
+      b.z += dz * fraction;
+      b.y = (own ? p.jump : 0) - (0.89 * a.h - 0.635) * sit;
+      a.weight = (a.weight || 0) + (Math.min(1, speed * 0.67) - (a.weight || 0)) * blend;
+      if (!own && fraction !== 1) a.walk += dist * fraction * 4.5;
       const detailed =
         focus === id ||
         (!race && Math.hypot(p.x - a.body.position.x, p.z - a.body.position.z) < (gl ? 4 : 1.7));
@@ -985,21 +1072,23 @@ export function makeVilla(canvas, options, brand) {
         a.shown = detailed;
         for (const o of a.details) o.visible = detailed;
       }
-      a.chest.scale.y = 1 + Math.sin(2.41 * time + id) * 0.012;
-      const swing = walk ? Math.sin(own ? p.walk : time * 7) * 0.51 : Math.sin(2 * time + id) * 0.021;
-      const step = own ? p.walk : time * (racing ? 8 : 7);
+      const weight = a.weight * (1 - sit),
+        step = own ? p.walk : a.walk;
+      const rhythm = options.motion ? 0 : Math.sin(time * (1.56 + 0.16 * (id % 4)) + id * 3);
+      const swing = Math.sin(step) * weight * (0.36 + 0.13 * Math.min(1, speed / 3.45));
+      const speakingNow = id === speaking;
+      a.chest.scale.y = 1 + rhythm * 0.009;
       a.legs.forEach((m, k) => {
-        const phase = step + PI * k,
-          bend = walk ? Math.max(0, Math.sin(phase + 1.25)) * 0.75 : 0;
-        m.rotation.x = (k ? 1 : -1) * swing - bend * 0.19;
-        a.knees[k].rotation.x = bend;
-        a.elbows[k].rotation.x =
-          id % 6 === 0 ? -(walk ? 0.49 : 0.1) - (id === speaking && k ? 0.42 : 0) : 0;
+        const phase = step + PI * k;
+        const bend = weight * Math.max(0, Math.sin(phase + 1.06)) * 0.73;
+        m.rotation.x = (k ? 1 : -1) * swing - bend * 0.24 - 1.265 * sit;
+        a.knees[k].rotation.x = bend + 1.25 * sit;
+        a.elbows[k].rotation.x = -0.11 - 0.35 * weight - 0.54 * sit - (speakingNow && k ? 0.38 : 0);
       });
-      a.chest.rotation.z = walk ? 0.027 * Math.cos(step) : 0.009 * Math.sin(time * 1.39 + id);
-      a.chest.rotation.y = walk ? -0.105 * Math.sin(step) : 0.025 * Math.cos(time * 0.94 + id);
-      a.chest.rotation.x = walk ? 0.085 : 0;
-      a.chest.position.y = 0.91 + (walk ? 0.021 * Math.abs(Math.cos(step)) : 0);
+      a.chest.rotation.z = 0.025 * weight * Math.cos(step) + 0.013 * rhythm;
+      a.chest.rotation.y = -0.103 * weight * Math.sin(step) + 0.024 * rhythm;
+      a.chest.rotation.x = 0.075 * weight + 0.088 * sit;
+      a.chest.position.y = 0.91 + 0.022 * weight * Math.abs(Math.cos(step));
       if (a.jaw > 0.002 || id === speaking) {
         a.jaw += ((id === speaking ? voice : 0) - a.jaw) * (1 - Math.exp(-dt * 21));
         for (let n = 0; n < a.face.count; n++) {
@@ -1009,23 +1098,45 @@ export function makeVilla(canvas, options, brand) {
         }
         a.face.needsUpdate = true;
       }
-      a.arms.forEach(
-        (m, k) =>
-          (m.rotation.x =
-            (k ? -1 : 1) * swing -
-            0.06 -
-            (id === speaking && k ? 0.41 + 0.17 * Math.cos(5 * time) : 0)),
-      );
-      a.head.rotation.y = 0.066 * Math.sin(time * 1.57 + id);
+      a.arms.forEach((m, k) => {
+        let aim =
+          (k ? -1 : 1) * swing -
+          0.072 -
+          0.22 * sit -
+          (speakingNow && k ? 0.36 + 0.15 * Math.cos(4.5 * time) : 0) +
+          0.025 * rhythm;
+        m.rotation.x += (aim - m.rotation.x) * blend;
+      });
+      a.head.rotation.y = 0.095 * rhythm + clamp(turn, -0.35, 0.35) * 0.56;
       a.head.rotation.x =
-        0.036 * Math.cos(2 * time + id) + (id === speaking ? 0.07 * Math.sin(time * 11) : 0);
+        0.03 * rhythm + (speakingNow ? 0.035 * Math.sin(time * 7) + 0.045 * voice : 0);
     }
     let pull = p.third ? 2.35 : 0;
     const shoulder = race && p.third ? 0.56 : 0;
-    let cx = clamp(p.x + Math.sin(p.yaw) * pull + shoulder * Math.cos(p.yaw), -10, 10),
-      cz = clamp(p.z + Math.cos(p.yaw) * pull - shoulder * Math.sin(p.yaw), -7.94, 7.94);
-    cam.position.set(cx, p.height + p.jump + bob + pull * 0.28, cz);
+    const sin = Math.sin(p.yaw),
+      cos = Math.cos(p.yaw);
+    if (p.third && p.seat < 0) {
+      for (let t = 0.12; t < pull; t += 0.09)
+        if (!valid(p.x + sin * t + shoulder * cos, p.z + cos * t - shoulder * sin)) {
+          pull = Math.max(0, t - 0.18);
+          break;
+        }
+    }
+    cam.position.set(
+      p.x + sin * pull + shoulder * cos,
+      p.height + p.jump + bob + pull * 0.28 - 0.285 * p.sit,
+      p.z + cos * pull - shoulder * sin,
+    );
     cam.rotation.set(p.pitch - pull * 0.118, p.yaw, 0, 'YXZ');
+    if (p.third && p.seat >= 0) {
+      const seat = seats[p.seat],
+        s = Math.sin(seat.yaw),
+        c = Math.cos(seat.yaw);
+      const away = 2.15,
+        offset = 0.53;
+      cam.position.set(p.x + s * away + c * offset, 1.59, p.z + c * away - s * offset);
+      cam.lookAt(p.x, 1.02, p.z);
+    }
     if (focus >= 0 && actors[focus]) {
       const a = actors[focus],
         b = a.body.position,
@@ -1033,14 +1144,16 @@ export function makeVilla(canvas, options, brand) {
       const dist =
         (innerWidth < 650 ? 0.74 : 0.93) + (options.motion ? 0 : 0.018 * Math.sin(time * 1.3));
       cam.position.set(b.x + Math.sin(yaw) * dist, a.h * 1.56, b.z + Math.cos(yaw) * dist);
-      cam.lookAt(b.x, a.h * (innerWidth < innerHeight ? 1.14 : 1.485), b.z);
+      cam.position.y += b.y;
+      cam.lookAt(b.x, b.y + a.h * (innerWidth < innerHeight ? 1.14 : 1.485), b.z);
       if (innerWidth >= innerHeight) cam.rotateY(-0.245);
     }
     cam.updateMatrixWorld();
     for (let i = 0; i < actors.length; i++) {
       const a = actors[i],
         b = a.body.position;
-      if (i !== focus && d(cam.position.x - b.x, cam.position.z - b.z) < 0.44) a.body.visible = false;
+      if (i !== focus && d(cam.position.x - b.x, cam.position.z - b.z) < 0.44)
+        a.body.visible = false;
     }
     if (cpu) cpu.render({ race, portrait: focus >= 0 }, p, time);
     else gl.render(scene, cam);
@@ -1052,16 +1165,34 @@ export function makeVilla(canvas, options, brand) {
     const hit = ray.intersectObjects(objs, true).find((h) => !h.object.material.transparent);
     let o = hit?.object;
     while (o && o.parent !== scene) o = o.parent;
+    if (o) {
+      const far = o.position;
+      // A name can be selected behind low furniture, but never across a partition.
+      if (
+        (Math.abs(far.x) > 6.6 || Math.abs(p.x) > 6.6) &&
+        Math.abs(far.x - p.x) > 1 &&
+        !clearPath(p.x, p.z, far.x, far.z)
+      )
+        return -1;
+    }
     return actors.findIndex((a) => a.body === o);
   }
   function project(id) {
     const a = actors[id];
     if (!a?.body.visible) return null;
     const b = a.body.position;
+    if (Math.abs(b.x) > 6.55 || Math.abs(p.x) > 6.55) {
+      const roomsApart =
+        Math.abs(b.x) > 6.55 &&
+        Math.abs(p.x) > 6.55 &&
+        (b.x * p.x < 0 ||
+          (b.z < -2.3 ? -1 : b.z > 2.3 ? 1 : 0) !== (p.z < -2.3 ? -1 : p.z > 2.3 ? 1 : 0));
+      if (roomsApart || Math.abs(b.x) > 6.55 !== Math.abs(p.x) > 6.55) return null;
+    }
     marker.set(b.x, b.y + 1.86 * a.h, b.z).project(cam);
     return marker.z < 1 && marker.z > 0 && Math.abs(marker.x) < 0.98 && Math.abs(marker.y) < 1
       ? [(marker.x + 1) * 50, (1 - marker.y) * 50]
       : null;
   }
-  return { reset, resize, move, render, project, pickActor, gpu: !!gl };
+  return { reset, resize, move, render, project, pickActor, seatHint, sit, valid, gpu: !!gl };
 }
