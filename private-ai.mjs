@@ -1,9 +1,10 @@
-// Developer-only, one synthetic decision per run. No server or public API.
-import {create,begin,active} from './lib/house.mjs';
-import {createPrivatePlanner} from './lib/gemini-private.mjs';
-const s=create(8,0);
-s.people.forEach(p=>p.human=false);
-begin(s,Date.now());
-const p=s.people[1];
-const result=await createPrivatePlanner()(s,p,active(s).filter(q=>q.id!==p.id));
-console.log('Synthetic bot vote:',result.id,'source:',result.source);
+// Standalone private development runner. No HTTP endpoint. No public player data.
+import {createGeminiAgent} from './lib/gemini-v5.mjs';
+import {runPrivateMatch} from './lib/private-match.mjs';
+import {dailyQuota} from './lib/private-quota.mjs';
+import {homedir} from 'node:os';
+import path from 'node:path';
+const size=Number(process.argv[2]||4),lang=process.argv[3]||'mix';
+const decide=createGeminiAgent({reserve:dailyQuota(path.join(homedir(),'.last-house-private-quota'))});
+const r=await runPrivateMatch({size,lang,decide,observe:e=>console.log(JSON.stringify(e))});
+console.log('Winner:',r.winner,'decisions:',r.decisions,'Gemini:',r.gemini,'applied plans:',r.applications);

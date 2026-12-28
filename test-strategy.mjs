@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {create,begin,active,view,tick,action} from './lib/house.mjs';
 import {brains,remember,planVote,reply} from './lib/strategy.mjs';
-import {createPrivatePlanner} from './lib/gemini-private.mjs';
+import {createGeminiAgent} from './lib/gemini-v5.mjs';
 const s=create(8,0);s.seed=1234;begin(s,100);
 assert(brains(s).length===8); assert(!('brains' in view(s,0)));
 for(const o of s.offers.filter(o=>o.from!==0&&o.to!==0))assert(!view(s,0).offers.includes(o));
@@ -24,10 +24,11 @@ for(const lang of ['en','hi','mix']){
 const p=s.people[1],choices=active(s).filter(q=>q.id!==1);
 const env={PRIVATE_AI_TEST:'1',ADULT_PRIVATE_TEST:'1',GEMINI_FREE_TIER_CONFIRMED:'1',GEMINI_API_KEY:'mock-only'};
 let requests=0;
-const planner=createPrivatePlanner({env,request:async(url,opts)=>{requests++;assert(!opts.body.includes('Veer'));return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:'{"id":2}'}]}}]})}}});
-assert.equal((await planner(s,p,choices)).source,'synthetic-only');assert.equal(requests,0);
+const planner=createGeminiAgent({env,reserve:async()=>true,request:async(url,opts)=>{requests++;assert(!opts.body.includes('Veer'));return {ok:true,json:async()=>({candidates:[{content:{parts:[{text:JSON.stringify({target:2,allies:[2],stance:'loyal',line:'मेरे साथ रहो।'})}]}}]})}}});
+s.lang='hi';
+assert.equal((await planner(s,p,choices,'vote')).source,'synthetic-only');assert.equal(requests,0);
 s.people.forEach(q=>q.human=false);
-for(let i=0;i<10;i++)assert.equal((await planner(s,p,choices)).source,'gemini');
-assert.equal((await planner(s,p,choices)).source,'quota');assert.equal(requests,10);
-assert.equal((await createPrivatePlanner({env:{}})(s,p,choices)).source,'local');
+for(let i=0;i<10;i++)assert.equal((await planner(s,p,choices,'vote')).source,'gemini');
+assert.equal((await planner(s,p,choices,'vote')).source,'quota');assert.equal(requests,10);
+assert.equal((await createGeminiAgent({env:{}})(s,p,choices,'vote')).source,'local');
 console.log('Strategy: 600 decisions, '+kept+' kept, '+broken+' betrayed. Hidden memory/offers, three languages, mock API privacy/limit passed.');

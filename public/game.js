@@ -356,7 +356,7 @@ function guide() {
   popup(
     'guide',
     title('Field guide', 'Survive the house') +
-      '<p>Discuss votes first. Housemates remember your promises and may keep or betray their own. Then take on Blackout. Run through three gold seals in 22 seconds and jump over the red beam. Use the arrow or E to run towards the next seal. Keep your bonus or trade it for loyalty. Once per round, persuade a bot. A failed bluff goes public.</p><p>Reach the final two. Your former housemates and the last challenge decide who wins.</p>' +
+      '<p>Discuss votes first. Housemates remember your promises, discuss alliances privately and may keep or betray their own. Public matches use local strategy AI. Then take on Blackout. Run through three gold seals in 22 seconds and jump over the red beam. Use the arrow or E to run towards the next seal. Keep your bonus or trade it for loyalty. Once per round, persuade a bot. A failed bluff goes public.</p><p>Reach the final two. Your former housemates and the last challenge decide who wins.</p>' +
       '<div class="steps">' +
       [
         ['Win a task', 'Top three earn 3, 2 and 1 strength. Everyone else starts at zero.'],
@@ -1619,7 +1619,7 @@ function chat(j) {
           : 'Everyone on your side'
         : q.human
           ? 'Private message'
-          : 'Private • Strategy bot',
+          : 'Private • Adaptive strategy bot',
       j === -1
         ? floorChat()
           ? 'Final discussion'

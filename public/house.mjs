@@ -1,4 +1,4 @@
-import {brains,remember,planRound,planVote,negotiate,botOffers,reply} from './strategy.mjs';
+import {brains,remember,planRound,planVote,negotiate,botOffers,reply,converseBots} from './strategy.mjs';
 // Deterministic match rules shared by solo play and the server.
 export const cast = ['Veer', 'Tara', 'Kabir', 'Isha', 'Armaan', 'Riya', 'Aman', 'Kiara'];
 export const marks = [
@@ -155,6 +155,7 @@ export function begin(s, now) {
       offer(s, sender, recipient.id);
     }
     botOffers(s);
+    converseBots(s,now);
   }
 }
 function offer(s, p, j) {
@@ -198,12 +199,14 @@ function closeTasks(s, now) {
   }
   phase(s, final ? 'jury' : 'vote', now, final ? (s.n === 4 ? 24 : 50) : modes[s.n][1]);
 }
-function resolve(s, now) {
+function resolve(s, now, privateVotes) {
+  // Optional developer simulation overrides only; public callers never provide this argument.
+  const choose=(p,choices,jury)=>{const id=privateVotes?.get(p.id);return choices.some(q=>q.id===id)?id:fav(s,p,choices,jury);};
   const all = active(s);
   if (s.phase === 'jury') {
     s.jury = s.people
       .filter((p) => p.state === 'out')
-      .map((p) => ({ by: p.id, to: p.human ? (s.ballots[p.id] ?? -1) : fav(s, p, all, true) }));
+      .map((p) => ({ by: p.id, to: p.human ? (s.ballots[p.id] ?? -1) : choose(p, all, true) }));
     s.jury.unshift({ by: -1, to: s.rank[0] });
     const count = (i) => s.jury.filter((b) => b.to === i).length;
     s.winner = count(s.rank[1]) > count(s.rank[0]) ? s.rank[1] : s.rank[0];
@@ -213,8 +216,7 @@ function resolve(s, now) {
   for (const p of all) {
     const i = p.id;
     if (!p.human)
-      s.ballots[i] = fav(
-        s,
+      s.ballots[i] = choose(
         p,
         all.filter((o) => o.id !== i),
         false,
@@ -273,9 +275,9 @@ export function tick(s, now) {
   )
     advance(s, now);
 }
-export function advance(s, now) {
+export function advance(s, now, privateVotes) {
   if (s.phase === 'play' || s.phase === 'final') closeTasks(s, now);
-  else if (s.phase === 'vote' || s.phase === 'jury') resolve(s, now);
+  else if (s.phase === 'vote' || s.phase === 'jury') resolve(s, now, privateVotes);
   else if (s.phase === 'reveal') begin(s, now);
 }
 export function action(s, i, a, now = Date.now()) {

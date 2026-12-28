@@ -80,11 +80,38 @@ Eight distinct bot personalities remember up to 40 witnessed round events each. 
 
 The expanded house adds a conservatory and a strategy suite with new seating, eight accessible doorways, five physical developer boards and a baked confession room in WebGL. CPU fallback retains the earlier confession geometry. Drag to orbit while seated and during conversation; V toggles camera. The room map shows the additions.
 
-### Optional private Gemini decision test
-Not part of the public game. No key in browser code and no public AI API. Only eligible adult developer testing with synthetic characters, no real player chats, audio or personal data. Confirm your Google project is eligible for free tier and **has no billing enabled**; never enable billing or autopay. Set a fresh key in the process environment (never commit it). The adapter is disabled unless all flags below are set, validates a legal candidate ID, makes no retry, times out, and uses local strategy on failure. Limits are per process (10 calls per UTC day); the CLI performs one decision per execution. Free availability is controlled by Google, not this game.
+
+## V5 — independent agent development lab
+
+The public web release and public room API deliberately do not call Gemini. They retain the local strategy engine, with expanded contextual multilingual replies and private bot-to-bot planning. No public data is sent to Google.
+
+Google's [Gemini API terms](https://ai.google.dev/gemini-api/terms) restrict API clients likely to be accessed by under-18 users and restrict regional use of free services. The following is a separate, developer-only synthetic simulation for eligible adults working on the game in an eligible free-tier region. It does not use the public game or real player chats. Do not expose the lab as a public service.
+
+### Running the lab without a key
+
+Node 22+; run from the repository root.
 
 ```sh
-PRIVATE_AI_TEST=1 ADULT_PRIVATE_TEST=1 GEMINI_FREE_TIER_CONFIRMED=1 node --env-file=.env.local private-ai.mjs
+node private-ai.mjs 8 mix
 ```
 
-Without the flags/key, `node private-ai.mjs` runs locally. `node test-strategy.mjs` checks the adapter against a fake HTTP response, not Google's live API. Public matches remain fully independent of Gemini.
+The runner completes a full episode with 4, 6 or 8 fictional contestants, collecting separate alliance plans, short contextual conversations, votes and jury decisions. It applies legal model decisions to the same match engine as the game. Languages: en, hi, mix. Without a key it uses local intelligence.
+
+### Optional real Gemini testing
+
+Use a **new** Gemini API key, never one previously exposed in a chat or repository. Verify in Google AI Studio that the project remains eligible for the free tier with no billing linked and verify the current terms and model quota. Do not enable billing, autopay or a payment method. The selected model is gemini-3.1-flash-lite. Availability is provider-dependent.
+
+Set the secret only in a local process environment, not the public Site, GitHub, client JavaScript, game chat or logs. In a Bash terminal:
+
+```sh
+read -rs -p "Fresh Gemini key: " GEMINI_API_KEY; echo
+export GEMINI_API_KEY
+PRIVATE_AI_TEST=1 ADULT_PRIVATE_TEST=1 GEMINI_FREE_TIER_CONFIRMED=1 node private-ai.mjs 4 hi
+unset GEMINI_API_KEY
+```
+
+The flags are developer attestations, not an age or billing verification service. Leave them unset unless the conditions are actually satisfied. No HTTP API or public AI endpoint is provided. The adapter sends only numeric fictional traits, scores, game-defined memory categories and alliance IDs — no real messages, identity, or audio. It validates JSON responses, checks allowed targets, uses an eight-second timeout and stops further calls after authentication/quota errors. Up to 10 attempted calls per UTC day per local quota directory are reserved atomically across processes and restarts. The directory is in the current developer's home and should not be cleared to bypass quotas. Google limits may be lower; the adapter falls back on failure and never retries. The lab logs the source of each decision. The free-tier attestation does not independently verify the provider's billing status.
+
+### Testing
+
+`node test-v5.mjs` exercises full matches with mocked Gemini responses, legal application of alliance/vote decisions, multilingual lines, private memory isolation, invalid outputs, HTTP 429 fallback and concurrent persistent quota. No live Gemini request is made by the tests.
