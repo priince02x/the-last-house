@@ -2268,3 +2268,5 @@ body:has(#hud):not(.blackout) #toast {
 .training #hud [data-a='plan'] {
   display: none;
 }
+
+.ai-status{padding:12px 15px;border:1px solid var(--line);border-radius:8px;color:var(--g);font-size:1rem}.ai-source{display:block;color:#e6c08a;font-size:.78em;margin-top:4px}.menu>.online{margin-top:.3vh;min-height:36px}.menu>.online+.online{font-size:clamp(13px,1.15vw,19px)}
