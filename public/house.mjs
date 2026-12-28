@@ -332,6 +332,7 @@ export function action(s, i, a, now = Date.now()) {
         i: j,
         j: i,
         msg: reply(s,j,i,msg),
+        tone: brains(s)[j].tone,
         dynamic:true,
         time: now + 1,
         side: p.state,
