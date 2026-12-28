@@ -321,6 +321,7 @@ function home() {
   oldKey = '';
   world.hidden = $('#wash').hidden = true;
   previousMsg = 0;
+  voicedMessage = 0;
   oldLog = 0;
   blocked.clear();
   pauseAt = 0;
@@ -337,7 +338,8 @@ function home() {
     logo() +
     '<p>Race for power. Make a deal. Survive the vote.</p><div class="mainbuttons">' +
     primary('solo', 'Play solo', 'play') +
-    b('friends', 'Play with friends', 'group', 'glass') +
+    b('friendMenu', 'Play with friends', 'group', 'glass') +
+    b('join', 'Join room with code', 'group', 'glass') +
     '</div>' +
     b('match', 'Play online', 'globe', 'online') +
     '</div><footer><div>' +
@@ -449,6 +451,9 @@ function credits() {
       actionrow(primary('close', 'Back')),
   );
 }
+function friendMenu() {
+  popup('friendMenu', title('Play with friends','Create or join a room') + '<p>Host a private show or enter a six-character code from a friend.</p>' + actionrow(primary('friends','Create room','play'), b('join','Join room with code','group','glass')), true);
+}
 function setup(m) {
   mode = m;
   joinCode = '';
@@ -485,7 +490,7 @@ function choose() {
     'setup',
     title('The Last House', header) +
       (join
-        ? '<label class="roomcode">Room code<input id="roomkey" maxlength="6" autocomplete="off" placeholder="6 CHARACTERS" value="' +
+        ? '<label class="roomcode">Room code<input id="roomkey" maxlength="6" autocomplete="off" placeholder="e.g. AB12CD" spellcheck="false" autocapitalize="characters" value="' +
           esc(joinCode || new URLSearchParams(location.search).get('room') || '') +
           '"></label>'
         : select([4, 6, 8].map((n) => ['size', n, n + ' players']))) +
@@ -519,8 +524,8 @@ function choose() {
             : 'Share a code with friends. Empty seats fill with bots when you start.') +
       '</p>' +
       actionrow(
-        mode === 'friends' ? b('join', 'Join with code', 'group') : '',
-        primary('enter', 'Continue to rules', 'guide'),
+        mode === 'friends' ? b('join', 'Join with code instead', 'group') : '',
+        primary('enter', join ? 'Continue to join room' : mode === 'friends' ? 'Continue to create room' : 'Continue to rules', 'guide'),
       ),
     true,
   );
@@ -536,7 +541,7 @@ function showLobby() {
     '<div class="share"><strong>' +
     online.code +
     '</strong>' +
-    b('copy', 'Copy invite', 'copy') +
+    b('copyCode', 'Copy code', 'copy') + b('copy', 'Copy invite link', 'copy') +
     '</div><div class="cards">' +
     players
       .map(
@@ -554,7 +559,7 @@ function showLobby() {
       .join('') +
     '</div>' +
     '<p id="lobbyinfo" class="muted">' +
-    (online.public ? 'Finding players…' : 'Empty seats will be played by bots.') +
+    (online.public ? 'Finding players…' : 'Friends: open the game, select Join room with code, enter the code above and choose a character. Wait for the host to start. Empty seats become bots.') +
     '</p>' +
     actionrow(
       b('home', 'Leave'),
@@ -773,7 +778,7 @@ function refresh(s) {
   if (panel === 'chat') {
     fillChat();
     const incoming=s.msgs.findLast(m=>m.dynamic&&m.j===me&&m.i===person&&!blocked.has(m.i));
-    if(incoming&&incoming.time>voicedMessage){voicedMessage=incoming.time;sound.say(incoming.i,incoming.msg,opts.lang);}
+    if(incoming&&incoming.time>voicedMessage){voicedMessage=incoming.time;sound.say(incoming.i,incoming.msg,opts.lang,incoming.tone);}
   }
   if (
     !change &&
@@ -1951,6 +1956,7 @@ document.addEventListener('click', async (e) => {
     return sound.speak(-1, 0);
   }
   if (a === 'home') return leave();
+  if (a === 'friendMenu') return friendMenu();
   if (['solo', 'friends', 'match', 'join'].includes(a)) return setup(a);
   if (a === 'size') {
     number = i;
@@ -1968,7 +1974,7 @@ document.addEventListener('click', async (e) => {
     return;
   }
   if (a === 'enter') {
-    joinCode = $('#roomkey')?.value.trim().toUpperCase() || '';
+    joinCode = ($('#roomkey')?.value || joinCode || '').trim().toUpperCase();
     if (mode === 'join' && !/^[A-Z0-9]{6}$/.test(joinCode))
       return msg('Enter your six-character room code.');
     sound.start();
@@ -1986,6 +1992,10 @@ document.addEventListener('click', async (e) => {
   if (a === 'confirm') return enter();
   if (a === 'resumeRoom') return resumeRoom();
   if (!state) return;
+  if (a === 'copyCode') {
+    try { await navigator.clipboard.writeText(online.code); msg('Room code copied'); } catch { msg('Room code • ' + online.code); }
+    return;
+  }
   if (a === 'copy') {
     try {
       await navigator.clipboard.writeText(location.origin + '/?room=' + online.code);
